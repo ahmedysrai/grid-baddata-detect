@@ -2,6 +2,8 @@ import copy
 from itertools import combinations
 
 import numpy as np
+import pandapower as pp
+import pandapower.networks as pn
 import pytest
 
 from gridbad.measurements import full_measurement_set, load_measurements
@@ -103,3 +105,17 @@ def test_zero_injection_lets_three_current_pmus_pin_everything(case14_pf):
     # buses 2, 6, 9: without the constraint these leave bus 8 open
     assert placements == [(1, 5, 8)]
     assert not pinned(case14_pf, (1, 5, 8), "currents") >= states_of([7])
+
+
+@pytest.mark.parametrize("scale", [0.5, 2.0])
+def test_placement_holds_at_other_loads(scale):
+    # H_pmu is taken at one operating point; the count should not depend on it
+    net = pn.case14()
+    net.load.p_mw *= scale
+    net.load.q_mvar *= scale
+    net.gen.p_mw *= scale
+    pp.runpp(net, numba=False)
+    H = pmu_jacobian(net, (1, 5, 8), "currents")
+    H_zi = zero_injection_jacobian(net, [6])
+    assert pinned_states(np.vstack([H, H_zi]), N_STATES).all()
+    assert not pinned_states(H, N_STATES).all()
