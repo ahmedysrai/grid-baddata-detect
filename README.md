@@ -33,6 +33,9 @@ no state an attacker can move through the SCADA meters alone. With branch
 currents it takes four, for example on buses 2, 6, 7 and 9, or three
 (buses 2, 6 and 9) once the estimator knows that bus 7 has zero injection
 (figures/pmu_placement.png, about 10 seconds).
+`python experiments/placement_load.py` repeats the count with all loads
+and generation scaled from 0.5 to 2 times the base case and gets the same
+placements every time (figures/placement_load.png, about 10 seconds).
 
 `python experiments/zero_injection_attack.py` runs the one attack those
 three PMUs leave open, on the angle and |V| of bus 8, through the

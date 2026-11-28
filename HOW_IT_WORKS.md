@@ -78,8 +78,9 @@ P = Q = 0 there whatever the meters say. Bus 7 is the only one in case14.
 
 ## What is simulated, and where that flatters the method
 
-The whole project is simulation based. It uses one operating point of
-case14, with the case's standard loads.
+The whole project is simulation based. The estimation experiments use one
+operating point of case14, with the case's standard loads; only the
+placement count has been repeated at other loads.
 
 - Meter noise is independent Gaussian with fixed standard deviations:
   0.004 pu for |V| and 1 MW or 1 Mvar for powers. These are assumptions
@@ -106,12 +107,13 @@ case14, with the case's standard loads.
 
 ```
 pip install -e .[dev]
-pytest                                        # 36 tests, about 25 s
+pytest                                        # 38 tests, about 25 s
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/stealthy_attack.py         # about 4 min
 python experiments/pmu_check.py               # about 3 min
 python experiments/pmu_placement.py           # about 10 s
+python experiments/placement_load.py          # about 10 s
 python experiments/zero_injection_attack.py   # about 3 min
 ```
 
@@ -142,6 +144,10 @@ states each, so they would need one per bus. PMUs that also report branch
 currents pin their bus and its neighbours. Four of them pin all 27 states
 (five placements, for example IEEE buses {2, 6, 7, 9}). With the bus 7
 zero injection three are enough, and {2, 6, 9} is the only such set.
+The same counts and the same placements come out with every load and
+generator scaled from 0.5 to 2 times the base case (placement_load.py),
+and the open bus 8 direction moves the bus 7 injection by 11.6 to 11.1 MW
+per degree over that range, so the result does not hang on the base load.
 
 The bus 8 direction that {2, 6, 9} leaves open without the constraint,
 run through the AC estimator (zero_injection_attack.py, 50 draws): with
@@ -155,8 +161,11 @@ bound.
 
 - The SCADA noise levels need a source before the detection rates mean
   anything outside this setup.
-- One operating point. The placement result could change with load, since
-  H does; repeating it over a set of load scalings is the obvious check.
+- One operating point for the estimation runs. The placement counts hold
+  from 0.5 to 2 times the base load (uniform scaling only, so no change in
+  the shape of the dispatch), which is what a rank result on a meshed
+  network would lead you to expect; the detection rates at other loads
+  have not been run.
 - Current PMUs in the estimator need current angle rows in h(x), which
   pandapower does not have. With them the {2, 6, 9} result could be run as
   an AC attack instead of a rank test.

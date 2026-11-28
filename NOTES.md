@@ -367,3 +367,39 @@ that.
 
 The 0.001 pu virtual std is pandapower's constant, not something chosen
 here.
+
+## 2026-11-28
+
+The placement counts from 11-24 and 11-25 come from H at the base power
+flow state, so I repeated them with every load (P and Q) and every
+generator set point scaled by the same factor, power flow solved again
+each time (experiments/placement_load.py, about 11 s):
+
+```
+scale  load MW  best3  n   {2,6,9}  best4  n   smin plain  smin +ZI  bus 7 MW/deg
+ 0.50    129.5     27  1   yes         27  5     3.63e-16     0.460         11.61
+ 0.75    194.3     27  1   yes         27  5     2.88e-16     0.460         11.54
+ 1.00    259.0     27  1   yes         27  5     2.73e-16     0.460         11.46
+ 1.25    323.8     27  1   yes         27  5     2.25e-16     0.460         11.38
+ 1.50    388.5     27  1   yes         27  5     4.25e-16     0.459         11.29
+ 2.00    518.0     27  1   yes         27  5     5.31e-16     0.459         11.08
+```
+
+Nothing moves (best3 is with the zero injection rows, best4 without).
+Three current PMUs plus the bus 7 zero injection pin all 27 states at
+every scale, {2, 6, 9} stays the only such set, and the five four-PMU
+placements are the same five (checked by listing them at 0.25, 1 and 1.75
+too). The 11.46 MW per degree at scale 1 matches 11-25, which is a useful
+check that the script builds the same direction.
+
+The smallest singular value of the {2, 6, 9} rows alone is at machine
+zero everywhere (the bus 8 direction), and with the zero injection rows it
+stays at 0.46, so the constraint is not close to losing that direction at
+any of these loads. I expected this: the rank of these rows depends on
+which buses are connected, and the values only change it at special
+points. Uniform scaling keeps the dispatch shape, so this does not rule
+out a different answer under a very different dispatch.
+
+At 3 times the load the power flow still converges (ext_grid takes 825
+MW) but the lowest voltage is 0.89 pu, so the default range stops at 2
+(0.97 pu lowest). The count was still the same at 3.
