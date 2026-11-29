@@ -424,3 +424,14 @@ did not move; the argument only covers J. Also, 10 deg at bus 14 is about
 105 MW on a 14.9 MW load, which a load plausibility check would catch, so
 the large sizes say what the residual tests miss and no more. The README
 and HOW_IT_WORKS now say "to first order" for the placement result.
+
+Looked for a source for the SCADA standard deviations. Jovicic,
+Jereminov, Pileggi and Hug (arXiv:1812.06723, Table II) use 0.4% for RTU
+voltage, "based on the typical uncertainties of commercially available
+equipment", which is the 0.004 pu here. Their RTUs report current and
+power factor rather than P and Q, so nothing there for the 1 MW. The
+pandapower tutorial also has 0.004 pu for V, but its power values are
+written as kW in the text and passed as MW in the code, so I did not use
+it for the powers. Another paper found on the way (Sangrody et al.,
+arXiv:1703.07216) gives 0.01 / 0.08 / 0.04 for injection, flow and |V|
+with no units, so not usable either. The power std stays an assumption.

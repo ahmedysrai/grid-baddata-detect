@@ -7,8 +7,12 @@ every error in z is one we put there ourselves.
 import pandapower as pp
 import pandas as pd
 
-# Standard deviations per measurement type. These are assumed round numbers
-# for a first run, not taken from any utility's metering spec.
+# Standard deviations per measurement type. |V|: 0.4%, the RTU voltage value
+# in Table II of Jovicic, Jereminov, Pileggi and Hug, "An Equivalent Circuit
+# Formulation for Power System State Estimation including PMUs"
+# (arXiv:1812.06723), which they base on commercially available equipment;
+# pandapower's state estimation tutorial uses the same 0.004 pu. Powers: an
+# assumed round number, not taken from any metering spec.
 STD_VM_PU = 0.004
 STD_POWER = 1.0  # MW or Mvar, i.e. 0.01 pu on the 100 MVA base of case14
 # PMU voltage angle, degrees. IEEE C37.118.1-2011: a phase error of 0.57 deg

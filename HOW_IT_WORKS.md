@@ -89,8 +89,9 @@ operating point of case14, with the case's standard loads; only the
 placement count has been repeated at other loads.
 
 - Meter noise is independent Gaussian with fixed standard deviations:
-  0.004 pu for |V| and 1 MW or 1 Mvar for powers. These are assumptions
-  with no source yet. Real SCADA errors include bias, time skew between
+  0.004 pu for |V| and 1 MW or 1 Mvar for powers. The |V| value is the
+  0.4% RTU voltage figure in Jovicic et al. (arXiv:1812.06723, Table II);
+  the power value is an assumption with no source yet. Real SCADA errors include bias, time skew between
   meters and quantisation, none of which is modelled, and all of which
   would raise the false alarm rate at a fixed threshold.
 - PMU angle noise is 0.2 deg, taken as about a third of the 0.57 deg phase
@@ -174,7 +175,7 @@ bound.
 
 ## Limits and next steps
 
-- The SCADA noise levels need a source before the detection rates mean
+- The SCADA power noise level needs a source before the detection rates mean
   anything outside this setup.
 - One operating point for the estimation runs. The placement counts hold
   from 0.5 to 2 times the base load (uniform scaling only, so no change in
