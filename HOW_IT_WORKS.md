@@ -60,16 +60,22 @@ J and 3.45 for LNR, close to the table value and to the Sidak value of
 
 The attack is the exact AC version, $a = h(\hat x + c) - h(\hat x)$,
 alongside the linear $a = Hc$ from the paper. The linear one is only
-stealthy to first order on an AC estimator; the exact one leaves the
-residual unchanged at any size.
+stealthy to first order on an AC estimator. With the exact one, the
+shifted state $\hat x + c$ gives back the clean residual vector exactly,
+so the minimum of J on the attacked data is at most the clean J. It is not
+exactly the new minimum, since $H$ at $\hat x + c$ differs from $H$ at
+$\hat x$, and the normalised residuals use that new $H$, so the LNR side
+of the claim rests on the runs rather than on this argument.
 
 The defence is protected PMUs: meters the attacker cannot write. The
 attacker can still use any $c$ with $H_{pmu} c = 0$, so a state is safe
 only if no vector in the null space of $H_{pmu}$ moves it
 (gridbad.placement). Bobba et al. (Workshop on Secure Control Systems,
 2010) show for the DC model that protecting a basic measurement set is
-necessary and sufficient; the null space test is the same idea on the AC
-Jacobian at one operating point. Placements are found by brute force,
+necessary and sufficient. The null space test carries that idea over to
+the AC Jacobian at one operating point. It is a first order check: an
+exact AC attack needs $h_{pmu}(\hat x + c) = h_{pmu}(\hat x)$, which the
+rank test does not show. Placements are found by brute force,
 which is cheap on 14 buses (under 10 s for the whole experiment) and gives
 every optimal placement rather than one.
 
@@ -131,7 +137,9 @@ chi-square 0.47.
 Stealthy attack on the bus 14 angle, 50 draws (stealthy_attack.py): it
 touches 10 meters. The exact AC attack is flagged at the clean rate (0.02)
 at every size up to 30 deg, where 10 deg alone moves the bus 14 P
-injection by about 105 MW against a real load of 14.9 MW. The linear
+injection by about 105 MW against a real load of 14.9 MW. A shift that
+size would fail any check of the estimate against expected load, so the
+large sizes only show what the residual tests miss. The linear
 $a = Hc$ is caught every time from 10 deg. A random error on the same 10
 meters with the same weighted size is caught at 1 deg.
 

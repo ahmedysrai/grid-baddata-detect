@@ -414,3 +414,13 @@ pmu_placement.py finds. So the 11-24 and 11-25 counts are the textbook
 observability answer, which I should have checked for before calling them
 results. They do not report a case without the zero injection, so the
 four-PMU count has no outside number to compare with yet.
+
+Reread the docs for claims the runs do not back. "The exact attack leaves
+the residual unchanged at any size" was too strong: at $\hat x + c$ the
+attacked data give back the clean residual vector, so the minimum J can
+only be the same or lower, but $\hat x + c$ is not exactly the new
+minimum and r_N uses H at the new point. The 30 deg runs show J and r_N
+did not move; the argument only covers J. Also, 10 deg at bus 14 is about
+105 MW on a 14.9 MW load, which a load plausibility check would catch, so
+the large sizes say what the residual tests miss and no more. The README
+and HOW_IT_WORKS now say "to first order" for the placement result.
