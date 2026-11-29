@@ -403,3 +403,14 @@ out a different answer under a very different dispatch.
 At 3 times the load the power flow still converges (ext_grid takes 825
 MW) but the lowest voltage is 0.89 pu, so the default range stops at 2
 (0.97 pu lowest). The count was still the same at 3.
+
+## 2026-11-29
+
+Went back to the PMU placement literature. Xu and Abur, "Observability
+Analysis and Measurement Placement for Systems with PMUs" (Texas A&M,
+2004), solve the same case14 problem as an integer program with bus 7 as
+the only zero injection and get three PMUs at buses 2, 6 and 9, the set
+pmu_placement.py finds. So the 11-24 and 11-25 counts are the textbook
+observability answer, which I should have checked for before calling them
+results. They do not report a case without the zero injection, so the
+four-PMU count has no outside number to compare with yet.

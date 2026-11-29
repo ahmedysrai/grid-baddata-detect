@@ -144,6 +144,13 @@ states each, so they would need one per bus. PMUs that also report branch
 currents pin their bus and its neighbours. Four of them pin all 27 states
 (five placements, for example IEEE buses {2, 6, 7, 9}). With the bus 7
 zero injection three are enough, and {2, 6, 9} is the only such set.
+That is the known observability answer for case14, not a new one: Xu and
+Abur ("Observability Analysis and Measurement Placement for Systems with
+PMUs", Texas A&M, 2004) place PMUs on the same three buses, with bus 7 as
+the zero injection, by integer programming. Getting their set back from
+the null space test is a check on gridbad.placement. What the experiments
+here add is reading that set as protection against SCADA-only attacks,
+which is the Bobba et al. view of it.
 The same counts and the same placements come out with every load and
 generator scaled from 0.5 to 2 times the base case (placement_load.py),
 and the open bus 8 direction moves the bus 7 injection by 11.6 to 11.1 MW
