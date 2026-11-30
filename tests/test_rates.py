@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from scipy.stats import binomtest
 
-from gridbad.rates import empirical_thresholds, wilson_interval
+from gridbad.rates import empirical_thresholds, format_rate, wilson_interval
 
 
 @pytest.mark.parametrize(
@@ -44,3 +44,8 @@ def test_empirical_thresholds(rng):
     # chi-square(55) 95% point 73.31, |N(0, 1)| 95% point 1.96
     assert thr_j == pytest.approx(73.31, abs=0.5)
     assert thr_rn == pytest.approx(1.96, abs=0.03)
+
+
+def test_format_rate():
+    # scipy's Wilson interval for 5 of 50 is 0.0435 to 0.2136
+    assert format_rate(5, 50) == "0.10 (0.04-0.21)"

@@ -45,3 +45,9 @@ def empirical_thresholds(js, max_rns, alpha=0.05):
     if js.shape != max_rns.shape or js.size == 0:
         raise ValueError("need the same, non-zero number of J and r_N values")
     return float(np.quantile(js, 1 - alpha)), float(np.quantile(max_rns, 1 - alpha))
+
+
+def format_rate(k, n):
+    """'k/n as 0.12 (0.06-0.24)': the rate and its 95% Wilson interval."""
+    lo, hi = wilson_interval(k, n)
+    return f"{k / n:.2f} ({lo:.2f}-{hi:.2f})"

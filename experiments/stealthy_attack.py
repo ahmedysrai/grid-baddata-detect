@@ -1,6 +1,6 @@
 """Stealthy FDI on case14: shift the bus 14 angle without tripping either test.
 
-    python experiments/stealthy_attack.py [--trials 50] [--seed 0]
+    python experiments/stealthy_attack.py [--trials 50] [--calib 500] [--seed 0]
 
 The attacker adds c degrees to the estimated voltage angle of bus 14 and
 writes the matching change to every meter it touches, in three ways:
@@ -11,13 +11,15 @@ writes the matching change to every meter it touches, in three ways:
   the ac attack, but a random direction, so it is plain bad data
 
 The attacker is given the operator's own estimate x_hat, which is the
-most it could know. Thresholds are the 95% chi-square point and the Sidak
-LNR value, which NOTES.md 2026-11-21 found close to their empirical 5%
-points. If the estimator fails to converge on attacked data, that counts
-as flagged by both tests, since the operator sees the failure. Prints one
-draw in detail, then the fraction of --trials noise draws flagged by each
-test, and writes figures/stealthy_attack.png. About 4 minutes with the
-defaults.
+most it could know. Thresholds are the 95% points of J(x) and of the
+largest normalised residual over --calib clean draws from a separate noise
+stream, as in detection_rate.py; the chi-square and Sidak values are
+printed next to them. If the estimator fails to converge on attacked data,
+that counts as flagged by both tests, since the operator sees the failure.
+Prints one draw in detail, then the fraction of --trials noise draws
+flagged by each test with its 95% Wilson interval, and writes
+figures/stealthy_attack.png (bars are the same intervals). About 6 minutes
+with the defaults.
 """
 
 import argparse
@@ -40,6 +42,7 @@ from gridbad.attack import (
 )
 from gridbad.chi2 import chi2_threshold
 from gridbad.measurements import add_noise, full_measurement_set, load_measurements
+from gridbad.rates import empirical_thresholds, format_rate, wilson_interval
 from gridbad.residuals import normalised_residuals, sidak_lnr_threshold
 from gridbad.wls import estimate
 
@@ -76,12 +79,25 @@ def make_attack(kind, res, c, rng):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--trials", type=int, default=50)
+    ap.add_argument("--calib", type=int, default=500)
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
     truth = pn.case14()
     pp.runpp(truth, numba=False)
     exact = full_measurement_set(truth)
+
+    calib_rng = np.random.default_rng([args.seed, 1])
+    calib = [run(add_noise(exact, calib_rng)) for _ in range(args.calib)]
+    j_thr, rn_thr = empirical_thresholds(
+        [r.J for r in calib], [np.nanmax(normalised_residuals(r)) for r in calib]
+    )
+    print(
+        f"{args.calib} clean draws, 95% points: J {j_thr:.1f} (chi-square "
+        f"{chi2_threshold(calib[0].n_meas, calib[0].n_states):.1f}), max r_N "
+        f"{rn_thr:.2f} (Sidak {sidak_lnr_threshold(calib[0].n_meas):.2f})"
+    )
+
     rng = np.random.default_rng(args.seed)
 
     detail = None
@@ -91,8 +107,6 @@ def main():
         meas = add_noise(exact, rng)
         clean = run(meas)
         j = state_position(clean, TARGET_BUS, "va")
-        j_thr = chi2_threshold(clean.n_meas, clean.n_states)
-        rn_thr = sidak_lnr_threshold(clean.n_meas)
         rows = []
         for shift in SHIFTS_DEG:
             c = np.zeros(clean.n_states)
@@ -116,14 +130,13 @@ def main():
                 moved = np.degrees(res.x[j] - clean.x[j])
                 rows.append((shift, kind, len(meters_touched(a)), res.J, rn, moved))
         if trial == 0:
-            detail = (clean, j_thr, rn_thr, rows)
+            detail = (clean, rows)
 
-    clean, j_thr, rn_thr, rows = detail
+    clean, rows = detail
     print(
         f"first draw: clean J = {clean.J:.1f}, max r_N = "
         f"{np.nanmax(normalised_residuals(clean)):.2f}"
     )
-    print(f"thresholds: J {j_thr:.1f}, max r_N {rn_thr:.2f}")
     print(" shift  attack  meters      J   max r_N  angle moved (deg)")
     for shift, kind, n, *out in rows:
         if shift == 0:
@@ -134,22 +147,34 @@ def main():
         J, rn, moved = out
         print(f"{shift:>5}  {kind:<7} {n:>5} {J:>8.1f} {rn:>8.2f} {moved:>10.2f}")
 
-    print(f"\nfraction flagged over {args.trials} draws (chi2 / LNR)")
-    print("shift  " + "  ".join(f"{k:>11}" for k in KINDS))
+    t = args.trials
+    print(f"\nfraction flagged over {t} draws, 95% Wilson interval")
+    print(f"shift  attack  {'chi-square':<17}  LNR")
     for shift in SHIFTS_DEG:
-        cells = [
-            f"{flagged[k, shift][0] / args.trials:.2f} / "
-            f"{flagged[k, shift][1] / args.trials:.2f}"
-            for k in KINDS
-        ]
-        print(f"{shift:>5}  " + "  ".join(cells))
+        for kind in KINDS if shift else KINDS[:1]:
+            k_chi, k_lnr = flagged[kind, shift]
+            name = kind if shift else "none"
+            print(
+                f"{shift:>5}  {name:<7} {format_rate(k_chi, t):<17}  "
+                f"{format_rate(k_lnr, t)}"
+            )
     print("estimator failures: " + ", ".join(f"{k} {n}" for k, n in diverged.items()))
 
     fig, axes = plt.subplots(1, 2, figsize=(6, 4), sharey=True)
-    for ax, t, name in zip(axes, (0, 1), ("chi-square", "LNR")):
+    for ax, test, name in zip(axes, (0, 1), ("chi-square", "LNR")):
         for kind in KINDS:
-            rate = [flagged[kind, s][t] / args.trials for s in SHIFTS_DEG]
-            ax.plot(SHIFTS_DEG, rate, marker="o", label=kind)
+            k = np.array([flagged[kind, s][test] for s in SHIFTS_DEG])
+            lo, hi = wilson_interval(k, t)
+            rate = k / t
+            ax.errorbar(
+                SHIFTS_DEG,
+                rate,
+                yerr=[rate - lo, hi - rate],
+                marker="o",
+                ms=3,
+                capsize=2,
+                label=kind,
+            )
         ax.axhline(0.05, color="grey", lw=0.8, ls=":")
         ax.set_title(name)
         ax.set_xlabel("angle shift at bus 14 (deg)")
