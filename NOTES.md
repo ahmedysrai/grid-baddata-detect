@@ -435,3 +435,44 @@ written as kW in the text and passed as MW in the code, so I did not use
 it for the powers. Another paper found on the way (Sangrody et al.,
 arXiv:1703.07216) gives 0.01 / 0.08 / 0.04 for injection, flow and |V|
 with no units, so not usable either. The power std stays an assumption.
+
+## 2026-11-30
+
+The attack experiments used the textbook thresholds (73.3 for J, 3.42
+for the largest r_N) while detection_rate.py used calibrated ones, and
+the zero injection run took chi-square(55) on trust although its two
+virtual rows have a 0.001 pu std the data do not. Each of the three now
+calibrates on 500 clean draws of its own setup, from a stream separate
+from the trials, so the trial noise is the same as before.
+
+95% points from those draws (textbook value in brackets):
+
+| setup | J | max r_N |
+|---|---|---|
+| plain | 74.9 (73.3) | 3.36 (3.42) |
+| PMU at bus 9 or 14 (m = 83) | 74.0 (74.5) | 3.37, 3.38 (3.42) |
+| bus 7 zero injection | 74.9 (73.3) | 3.41 (3.42) |
+
+So the zero injection rows do not change the null distribution in any
+way I can see at 500 draws, and chi-square(55) was fine there. The plain
+J point of 74.9 against 74.1 from 1000 draws on 11-21 is the sampling
+spread of a 95% quantile from a few hundred draws.
+
+Every rate now comes with a 95% Wilson interval. With 50 draws the
+interval on a rate near zero runs to about 0.10, so:
+
+- stealthy_attack: exact AC attack 0.02 (0.00-0.10) on both tests up to
+  30 deg, LNR 0.04 at 20 and 30 deg; linear a = Hc at 5 deg 0.16
+  (0.08-0.29) chi-square and 0.30 (0.19-0.44) LNR (the 0.26 on 11-22
+  was with the Sidak threshold).
+- pmu_check, PMU at bus 14: 0.5 deg 0.12 (0.06-0.24) on both, 1 deg
+  0.52 (0.39-0.65) / 0.78 (0.65-0.87), 1.00 (0.93-1.00) from 2 deg.
+  Clean 0.04 (0.01-0.13).
+- zero_injection_attack with bus 7 ZI: 0.25 deg 0.08 / 0.14 (0.07-0.26)
+  against clean 0.06 / 0.02 (0.00-0.10), which I can't separate; 0.5 deg
+  0.32 / 0.66; 0.005 pu 0.08 / 0.22 (0.13-0.35), which is clearly above
+  clean on LNR; 1.00 from 1 deg and 0.02 pu as before.
+
+None of the conclusions changed. The one I had stated too firmly was
+that 0.25 deg "gets through": with 50 draws it may be caught a little
+more often than clean data, I can't tell.

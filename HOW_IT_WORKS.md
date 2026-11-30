@@ -56,7 +56,13 @@ own residual. At a threshold of 3, LNR fires on about 0.19 of clean draws
 (82 residuals), so the comparison in detection_rate.py first calibrates
 both thresholds to 5% false alarms on 1000 clean draws. That gave 74.1 for
 J and 3.45 for LNR, close to the table value and to the Sidak value of
-3.42 for 82 independent residuals.
+3.42 for 82 independent residuals. The attack experiments do the same on
+500 clean draws of their own setup (with a PMU row, or with the bus 7
+zero injection), since the table values assume the plain set; they came
+out between 74.0 and 74.9 for J and 3.36 and 3.41 for LNR. Every rate is
+printed with a 95% Wilson interval: with 50 draws a clean rate of 0.04
+has an interval of 0.01 to 0.13, so small differences between rates
+mean nothing.
 
 The attack is the exact AC version, $a = h(\hat x + c) - h(\hat x)$,
 alongside the linear $a = Hc$ from the paper. The linear one is only
@@ -136,8 +142,8 @@ the bus 4 injection. At 8 sd on bus 4, LNR flags 0.81 of draws and
 chi-square 0.47.
 
 Stealthy attack on the bus 14 angle, 50 draws (stealthy_attack.py): it
-touches 10 meters. The exact AC attack is flagged at the clean rate (0.02)
-at every size up to 30 deg, where 10 deg alone moves the bus 14 P
+touches 10 meters. The exact AC attack is flagged at the clean rate (0.02,
+interval 0.00 to 0.10) at every size up to 30 deg, where 10 deg alone moves the bus 14 P
 injection by about 105 MW against a real load of 14.9 MW. A shift that
 size would fail any check of the estimate against expected load, so the
 large sizes only show what the residual tests miss. The linear
@@ -145,8 +151,9 @@ $a = Hc$ is caught every time from 10 deg. A random error on the same 10
 meters with the same weighted size is caught at 1 deg.
 
 One protected PMU angle (pmu_check.py): on bus 14 it catches the attack in
-every draw from 2 deg; on neighbouring bus 9 it never does, because the
-attack does not change h for that angle.
+every draw from 2 deg (LNR 0.78, interval 0.65 to 0.87, at 1 deg); on
+neighbouring bus 9 it never does, because the attack does not change h for
+that angle.
 
 Placement (pmu_placement.py): angle-only and phasor PMUs pin one and two
 states each, so they would need one per bus. PMUs that also report branch
@@ -168,8 +175,9 @@ per degree over that range, so the result does not hang on the base load.
 The bus 8 direction that {2, 6, 9} leaves open without the constraint,
 run through the AC estimator (zero_injection_attack.py, 50 draws): with
 the bus 7 zero injection both tests catch every draw from 1 deg or
-0.02 pu. Smaller shifts get through; 0.25 deg moves the bus 7 injection by
-about 3 MW. The PMUs are not in z in that run, and the estimator spreads
+0.02 pu. Smaller shifts get through; at 0.25 deg, which moves the bus 7
+injection by about 3 MW, LNR flags 0.14 (0.07 to 0.26) against 0.02
+(0.00 to 0.10) on clean data, too close to tell apart with 50 draws. The PMUs are not in z in that run, and the estimator spreads
 the mismatch by moving buses 7 and 9, so I think these rates are a lower
 bound.
 

@@ -22,11 +22,11 @@ thresholds set to 5% false alarms on a separate set of clean draws
 `python experiments/stealthy_attack.py` shifts the estimated angle of bus
 14 through 10 meters without either test noticing, and compares that with
 the linear a = Hc version and a random error of the same size
-(figures/stealthy_attack.png, about 4 minutes).
+(figures/stealthy_attack.png, about 6 minutes).
 
 `python experiments/pmu_check.py` adds one PMU voltage angle, out of the
 attacker's reach, and shows it catches that attack only when it sits on
-bus 14 itself (figures/pmu_check.png, about 3 minutes).
+bus 14 itself (figures/pmu_check.png, about 8 minutes).
 
 `python experiments/pmu_placement.py` finds how few protected PMUs leave
 no state an attacker can move, to first order, through the SCADA meters
@@ -42,8 +42,9 @@ placements every time (figures/placement_load.png, about 10 seconds).
 three PMUs leave open, on the angle and |V| of bus 8, through the
 estimator with and without the bus 7 zero injection. Without it the tests
 fire no more often than on clean data; with it both catch every draw from
-a 1 degree or 0.02 pu shift (figures/zero_injection_attack.png, about 3
-minutes).
+a 1 degree or 0.02 pu shift (figures/zero_injection_attack.png, about 7
+minutes). These three set their thresholds on clean draws of their own
+setup and print each rate with a 95% interval.
 
 HOW_IT_WORKS.md explains the method, what the simulation assumes and
 where that flatters the results. NOTES.md has the dated log behind every
