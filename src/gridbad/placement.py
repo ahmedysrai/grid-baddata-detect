@@ -31,10 +31,13 @@ The state order is the estimator's: non-slack angles (rad) by bus, then
 every |V| by bus, so a mask from here lines up with `WlsResult.x`.
 """
 
+import copy
 from itertools import combinations
 
+import networkx as nx
 import numpy as np
 import pandapower as pp
+import pandapower.topology as top
 from pandapower.pypower.makeYbus import makeYbus
 from scipy.linalg import null_space
 
@@ -172,3 +175,50 @@ def best_placements(net, n_pmus, model="currents", zero_injection=False):
         elif count == best:
             found.append(buses)
     return best, found
+
+
+def outage_cases(net):
+    """Every single branch outage (line or transformer) that leaves `net`
+    connected, as a list of (kind, index, net with that branch out of
+    service and the power flow solved again). A branch whose loss islands a
+    bus is left out: the islanded bus has no state to estimate.
+
+    pandapower keeps an out of service branch in the ppc with status 0, and
+    makeYbus drops it, so PMU current rows for it come out as zero.
+    """
+    cases = []
+    for kind in ("line", "trafo"):
+        for idx in getattr(net, kind).index:
+            out = copy.deepcopy(net)
+            getattr(out, kind).loc[idx, "in_service"] = False
+            if nx.number_connected_components(top.create_nxgraph(out)) > 1:
+                continue
+            pp.runpp(out, numba=False)
+            cases.append((kind, idx, out))
+    return cases
+
+
+def robust_placements(nets, n_pmus, model="currents", zero_injection=False):
+    """Placements of `n_pmus` PMUs that pin every state in each of `nets`,
+    for instance the base case plus its `outage_cases`.
+
+    The rows of each single-bus PMU are worked out once per network and
+    stacked per placement, so the search costs one null space per placement
+    and network, and stops at the first network a placement fails.
+    """
+    n_states = 2 * len(nets[0].bus) - 1
+    rows, zi = [], []
+    for net in nets:
+        rows.append({b: pmu_jacobian(net, [b], model) for b in net.bus.index})
+        if zero_injection:
+            zi.append(zero_injection_jacobian(net, zero_injection_buses(net)))
+        else:
+            zi.append(np.zeros((0, n_states)))
+    found = []
+    for buses in combinations(nets[0].bus.index, n_pmus):
+        if all(
+            pinned_states(np.vstack([*(r[b] for b in buses), z]), n_states).all()
+            for r, z in zip(rows, zi)
+        ):
+            found.append(buses)
+    return found

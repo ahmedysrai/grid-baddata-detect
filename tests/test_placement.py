@@ -9,8 +9,10 @@ import pytest
 from gridbad.measurements import full_measurement_set, load_measurements
 from gridbad.placement import (
     best_placements,
+    outage_cases,
     pinned_states,
     pmu_jacobian,
+    robust_placements,
     zero_injection_buses,
     zero_injection_jacobian,
 )
@@ -119,3 +121,40 @@ def test_placement_holds_at_other_loads(scale):
     H_zi = zero_injection_jacobian(net, [6])
     assert pinned_states(np.vstack([H, H_zi]), N_STATES).all()
     assert not pinned_states(H, N_STATES).all()
+
+
+@pytest.fixture(scope="module")
+def outages(case14_pf):
+    return outage_cases(case14_pf)
+
+
+def test_outage_cases_skip_the_radial_transformer(case14_pf, outages):
+    # IEEE bus 8 hangs off bus 7 on one transformer; every other branch can go
+    assert len(outages) == len(case14_pf.line) + len(case14_pf.trafo) - 1
+    radial = case14_pf.trafo.index[case14_pf.trafo.lv_bus == 7]
+    assert all(not (k == "trafo" and i in radial) for k, i, _ in outages)
+
+
+def test_current_pmu_sees_nothing_through_an_open_line(outages):
+    # line 0 is IEEE 1-2; with it open, a PMU at bus 1 only reaches bus 5
+    net = next(n for k, i, n in outages if (k, i) == ("line", 0))
+    assert pinned(net, [0], "currents") == states_of([0, 4])
+
+
+def test_three_pmus_with_zero_injection_lose_states_on_some_outages(outages):
+    lost = 0
+    for _, _, net in outages:
+        H = np.vstack(
+            [
+                pmu_jacobian(net, (1, 5, 8), "currents"),
+                zero_injection_jacobian(net, [6]),
+            ]
+        )
+        lost += not pinned_states(H, N_STATES).all()
+    assert lost == 8
+
+
+def test_seven_pmus_cover_every_single_outage(case14_pf, outages):
+    nets = [case14_pf] + [n for _, _, n in outages]
+    assert robust_placements(nets, 6, zero_injection=True) == []
+    assert len(robust_placements(nets, 7, zero_injection=True)) == 20
