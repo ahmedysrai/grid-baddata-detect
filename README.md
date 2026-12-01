@@ -37,6 +37,10 @@ once the estimator knows that bus 7 has zero injection
 `python experiments/placement_load.py` repeats the count with all loads
 and generation scaled from 0.5 to 2 times the base case and gets the same
 placements every time (figures/placement_load.png, about 10 seconds).
+`python experiments/placement_n1.py` takes each line or transformer out
+in turn. {2, 6, 9} loses a bus in 8 of the 19 outages that keep the
+network connected, and it takes seven PMUs to cover all of them
+(figures/placement_n1.png, about 1 minute).
 
 `python experiments/zero_injection_attack.py` runs the one attack those
 three PMUs leave open, on the angle and |V| of bus 8, through the

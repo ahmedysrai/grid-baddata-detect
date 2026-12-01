@@ -92,7 +92,8 @@ P = Q = 0 there whatever the meters say. Bus 7 is the only one in case14.
 
 The whole project is simulation based. The estimation experiments use one
 operating point of case14, with the case's standard loads; only the
-placement count has been repeated at other loads.
+placement count has been repeated at other loads and with single branch
+outages.
 
 - Meter noise is independent Gaussian with fixed standard deviations:
   0.004 pu for |V| and 1 MW or 1 Mvar for powers. The |V| value is the
@@ -120,13 +121,14 @@ placement count has been repeated at other loads.
 
 ```
 pip install -e .[dev]
-pytest                                        # 38 tests, about 25 s
+pytest                                        # 53 tests, about 30 s
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/stealthy_attack.py         # about 4 min
 python experiments/pmu_check.py               # about 3 min
 python experiments/pmu_placement.py           # about 10 s
 python experiments/placement_load.py          # about 10 s
+python experiments/placement_n1.py            # about 1 min
 python experiments/zero_injection_attack.py   # about 3 min
 ```
 
@@ -172,6 +174,19 @@ generator scaled from 0.5 to 2 times the base case (placement_load.py),
 and the open bus 8 direction moves the bus 7 injection by 11.6 to 11.1 MW
 per degree over that range, so the result does not hang on the base load.
 
+A change of topology is a harder test. With one branch out at a time
+(placement_n1.py, the 19 outages that leave case14 connected), {2, 6, 9}
+with the bus 7 zero injection still pins every state in 11 cases. In
+seven it loses one bus that hung on a PMU bus by the branch that went:
+bus 1 when line 1-2 opens, bus 3 for 2-3, and buses 10, 11, 12, 13 and
+14 for their lines to 6 or 9. Losing the 7-9 transformer costs buses 7
+and 8, because bus 7 then reaches no PMU and its zero injection alone
+cannot fix two buses. No three PMUs do better than 26 states in any of
+those eight cases. Covering every single outage takes seven current
+PMUs, with or without the zero injection (20 placements with it, 6
+without); the best four cover 14 of the 19 outages, five 17, six 18. A
+fourth PMU added to {2, 6, 9} covers at most 14, on bus 13.
+
 The bus 8 direction that {2, 6, 9} leaves open without the constraint,
 run through the AC estimator (zero_injection_attack.py, 50 draws): with
 the bus 7 zero injection both tests catch every draw from 1 deg or
@@ -194,5 +209,7 @@ bound.
   pandapower does not have. With them the {2, 6, 9} result could be run as
   an AC attack instead of a rank test.
 - lnr_identify does not take the zero injection option yet.
+- The N-1 sweep uses a single operating point per outage and only branch
+  outages. A PMU that fails is a different case and is not run.
 - Only case14. The brute force placement search grows quickly with bus
   count; a larger case would need an integer program instead.

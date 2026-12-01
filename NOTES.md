@@ -476,3 +476,49 @@ interval on a rate near zero runs to about 0.10, so:
 None of the conclusions changed. The one I had stated too firmly was
 that 0.25 deg "gets through": with 50 draws it may be caught a little
 more often than clean data, I can't tell.
+
+## 2026-12-01
+
+The load sweep on 11-28 could not really fail: scaling every load moves
+the operating point but not the topology, and the rank of H_pmu follows
+the topology. So this time each branch goes out in turn
+(placement_n1.py). 19 of the 20 branches can go without islanding
+anything; the 7-8 transformer is the only link to bus 8.
+
+{2, 6, 9} with the bus 7 zero injection, states pinned of 27:
+
+| outage | pinned | open |
+|---|---|---|
+| line 1-2 | 26 | 1 (magnitude only, its angle is the reference) |
+| line 2-3 | 25 | 3 |
+| lines 6-11, 6-12, 6-13 | 25 | 11, 12, 13 |
+| lines 9-10, 9-14 | 25 | 10, 14 |
+| trafo 7-9 | 23 | 7, 8 |
+| the other 11 | 27 | |
+
+The pattern is the plain coverage rule: a bus is pinned if it or a
+neighbour over a live branch has a PMU, plus what the zero injection
+adds. Every lost bus had exactly one branch to a PMU bus and that was the
+one that opened. With 7-9 out, bus 7 touches only 4 and 8, neither has a
+PMU, and two zero injection rows cannot pin four states.
+
+The best three PMUs in each of those eight cases also stop at 26, so no
+three-PMU set is N-1 safe here. Smallest placement that pins every state
+in the base case and all 19 outages: seven current PMUs, 20 placements
+with the zero injection (e.g. {1, 2, 4, 6, 9, 10, 13}) and 6 without (e.g.
+{1, 3, 6, 7, 9, 10, 13}). The zero injection does not lower the count:
+the cases that bind are the outages at the edge buses (1, 3, 10 to 14),
+far from bus 7.
+
+Most outages covered by one placement, with the zero injection: 3 PMUs
+11, 4 PMUs 14, 5 PMUs 17, 6 PMUs 18, 7 PMUs 19. Adding a fourth PMU to
+{2, 6, 9} covers at most 14, with it on bus 13; buses 4, 10, 11, 12
+and 14 give 13.
+
+New test: a current PMU on bus 1 with line 1-2 open pins buses 1 and 5
+only, which checks that pandapower's ppc keeps the open branch with
+status 0 and makeYbus drops it. The N-1 search test takes about 4 s.
+
+Still single branch outages at one operating point each, and no PMU
+failure cases. I have not compared the 7 with a published
+contingency-constrained placement for case14 yet.
