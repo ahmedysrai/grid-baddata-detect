@@ -94,6 +94,26 @@ def test_lnr_removes_the_bad_measurement_like_pandapower(case14_pf, rng):
     assert set(meas.index) - set(net.measurement.index) == {i}
 
 
+@pytest.mark.parametrize(
+    "targets",
+    [
+        # far apart: |V| at bus 13 and Q flow on line 2 (buses 1-2)
+        [("v", "bus", 13), ("q", "line", 2)],
+        # conforming: P flow on line 3 (from bus 1) and the bus 1 P injection,
+        # the pattern one extra MW leaving bus 1 on that line would give
+        [("p", "line", 3), ("p", "bus", 1)],
+    ],
+)
+def test_lnr_removes_two_bad_measurements(case14_pf, targets):
+    meas = full_measurement_set(case14_pf)
+    bad = [row(meas, *t) for t in targets]
+    for i in bad:
+        meas.loc[i, "value"] += 20 * meas.loc[i, "std_dev"]
+    removed, res = lnr_identify(copy.deepcopy(CASE14), meas)
+    assert sorted(removed) == sorted(bad)
+    assert np.nanmax(normalised_residuals(res)) <= 3.0
+
+
 def test_sidak_threshold_single_measurement_is_two_sided_quantile():
     assert sidak_lnr_threshold(1, 0.05) == pytest.approx(1.95996, abs=1e-4)
 
