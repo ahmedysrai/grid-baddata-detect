@@ -54,6 +54,16 @@ def _ppc_with_voltages(net):
     if len(ppc["bus"]) != len(net.bus):
         # three-winding transformers and similar add internal buses
         raise ValueError("network has buses the PMU model does not map")
+    # Bus indices from net.bus (PMU sites, the slack) are used directly as
+    # ppc row numbers, which holds only when both run 0..N-1 in the same
+    # order. A net with renumbered buses would otherwise give rows for the
+    # wrong bus without any error.
+    n_buses = len(net.bus)
+    if not np.array_equal(net.bus.index, np.arange(n_buses)):
+        raise ValueError("net.bus index must be 0..N-1; renumber the buses first")
+    lookup = net._pd2ppc_lookups["bus"]
+    if not np.array_equal(lookup[:n_buses], np.arange(n_buses)):
+        raise ValueError("ppc bus order differs from net.bus order")
     return ppc
 
 

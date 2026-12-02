@@ -5,6 +5,7 @@ import numpy as np
 import pandapower as pp
 import pandapower.networks as pn
 import pytest
+from pandapower.toolbox import reindex_buses
 
 from gridbad.measurements import full_measurement_set, load_measurements
 from gridbad.placement import (
@@ -158,3 +159,15 @@ def test_seven_pmus_cover_every_single_outage(case14_pf, outages):
     nets = [case14_pf] + [n for _, _, n in outages]
     assert robust_placements(nets, 6, zero_injection=True) == []
     assert len(robust_placements(nets, 7, zero_injection=True)) == 20
+
+
+def test_renumbered_buses_are_refused():
+    # with buses 1..14 the slack is ppc row 0 but net bus 1, so bus numbers
+    # can no longer be used as ppc rows
+    net = pn.case14()
+    reindex_buses(net, {b: b + 1 for b in net.bus.index})
+    pp.runpp(net, numba=False)
+    with pytest.raises(ValueError, match="0..N-1"):
+        pmu_jacobian(net, [1], "currents")
+    with pytest.raises(ValueError, match="0..N-1"):
+        zero_injection_jacobian(net, [7])
