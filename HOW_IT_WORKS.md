@@ -121,7 +121,7 @@ outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 53 tests, about 30 s
+pytest                                        # 56 tests, about 30 s
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/stealthy_attack.py         # about 4 min
@@ -209,6 +209,9 @@ bound.
   pandapower does not have. With them the {2, 6, 9} result could be run as
   an AC attack instead of a rank test.
 - lnr_identify does not take the zero injection option yet.
+- placement.py takes bus numbers as rows of pandapower's internal ppc
+  tables, so it needs net.bus indexed 0..N-1 in ppc order. It raises
+  ValueError for any other net rather than guess a mapping.
 - The N-1 sweep uses a single operating point per outage and only branch
   outages. A PMU that fails is a different case and is not run.
 - Only case14. The brute force placement search grows quickly with bus

@@ -522,3 +522,31 @@ status 0 and makeYbus drops it. The N-1 search test takes about 4 s.
 Still single branch outages at one operating point each, and no PMU
 failure cases. I have not compared the 7 with a published
 contingency-constrained placement for case14 yet.
+
+## 2026-12-02
+
+placement.py used net.bus index values directly as rows of net._ppc for
+the PMU sites and for the slack. That holds for case14 as loaded, but I
+checked what happens with the buses renumbered 1..14
+(pandapower.toolbox.reindex_buses): pmu_jacobian on bus 1, which is now
+the slack, quietly returned the rows of the next bus, and bus 14 raised
+an IndexError. It now raises ValueError unless net.bus is indexed 0..N-1
+and pandapower's bus lookup maps it to the same ppc rows.
+
+lnr_identify had only been tested with one bad measurement. Two at
+20 sd, no noise, full measurement set:
+
+| pair | removed |
+|---|---|
+| \|V\| bus 13 and Q flow line 2 (far apart) | both, nothing else |
+| P flow line 3 and P injection bus 1 (conforming) | both, nothing else |
+
+The second pair is what one extra 20 MW leaving bus 1 on line 3 would
+look like: two errors that agree with each other, the kind LNR can mix
+up. With noise added (seeds 0 to 4, both signs on the second error) it
+still removed both every time; seed 3 also removed |V| at bus 3, which
+at a threshold of 3 is the clean false alarm rate showing up, not a
+missed pair. The full set has 82 meters for 27 states, so this is an
+easy case. The test runs the two noise-free pairs. A thinner measurement
+set, where a conforming pair could look like a single error, is the
+place to look for a failure and has not been tried.
