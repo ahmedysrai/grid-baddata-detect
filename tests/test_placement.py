@@ -13,6 +13,7 @@ from gridbad.placement import (
     outage_cases,
     pinned_states,
     pmu_jacobian,
+    pmu_loss_placements,
     robust_placements,
     zero_injection_buses,
     zero_injection_jacobian,
@@ -171,3 +172,46 @@ def test_renumbered_buses_are_refused():
         pmu_jacobian(net, [1], "currents")
     with pytest.raises(ValueError, match="0..N-1"):
         zero_injection_jacobian(net, [7])
+
+
+def test_seven_pmus_survive_losing_any_one_with_zero_injection(case14_pf):
+    assert pmu_loss_placements([case14_pf], 6, zero_injection=True) == []
+    found = pmu_loss_placements([case14_pf], 7, zero_injection=True)
+    assert len(found) == 4
+    assert pmu_loss_placements([case14_pf], 8, zero_injection=False) == []
+    assert len(pmu_loss_placements([case14_pf], 9, zero_injection=False)) == 8
+
+
+def test_pmu_loss_search_matches_brute_force(case14_pf):
+    # every 7-bus placement, each of its PMUs dropped in turn, checked
+    # directly against the null space instead of through robust_placements
+    rows = {b: pmu_jacobian(case14_pf, [b], "currents") for b in range(14)}
+    H_zi = zero_injection_jacobian(case14_pf, [6])
+    expected = [
+        buses
+        for buses in combinations(range(14), 7)
+        if all(
+            pinned_states(
+                np.vstack([*(rows[b] for b in buses if b != lost), H_zi]), N_STATES
+            ).all()
+            for lost in buses
+        )
+    ]
+    found = pmu_loss_placements([case14_pf], 7, zero_injection=True)
+    assert [tuple(int(b) for b in f) for f in found] == expected
+
+
+def test_a_branch_and_a_pmu_lost_together_need_almost_every_bus(case14_pf, outages):
+    # a two-link bus like IEEE 1 with one link open is seen only from
+    # itself or the other end, so that pair must both carry PMUs
+    nets = [case14_pf] + [n for _, _, n in outages]
+    assert pmu_loss_placements(nets, 12, zero_injection=True) == []
+    found = pmu_loss_placements(nets, 13, zero_injection=True)
+    # all but bus 7 or bus 8 (0-based 6, 7); 7 is the zero injection bus
+    missing = sorted(int(b) for f in found for b in set(range(14)) - set(f))
+    assert len(found) == 2 and missing == [6, 7]
+
+
+def test_losing_a_pmu_needs_two_to_start_with(case14_pf):
+    with pytest.raises(ValueError, match="two PMUs"):
+        pmu_loss_placements([case14_pf], 1)

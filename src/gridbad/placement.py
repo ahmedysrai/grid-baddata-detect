@@ -232,3 +232,24 @@ def robust_placements(nets, n_pmus, model="currents", zero_injection=False):
         ):
             found.append(buses)
     return found
+
+
+def pmu_loss_placements(nets, n_pmus, model="currents", zero_injection=False):
+    """Placements of `n_pmus` PMUs that still pin every state in each of
+    `nets` after any one of the PMUs is lost.
+
+    A lost PMU here is one whose rows can't be trusted: out of service, or
+    taken over so its values are no longer protected. Either way its rows
+    leave H_pmu, so a placement survives when every subset of n_pmus - 1
+    of its buses pins everything on its own. Pass [net] for the base case
+    alone, or the base case plus `outage_cases` to ask for both at once.
+    """
+    if n_pmus < 2:
+        raise ValueError("need at least two PMUs to lose one")
+    full = robust_placements(nets, n_pmus - 1, model, zero_injection)
+    survivors = set(full)
+    return [
+        buses
+        for buses in combinations(nets[0].bus.index, n_pmus)
+        if all(rest in survivors for rest in combinations(buses, n_pmus - 1))
+    ]
