@@ -550,3 +550,48 @@ missed pair. The full set has 82 meters for 27 states, so this is an
 easy case. The test runs the two noise-free pairs. A thinner measurement
 set, where a conforming pair could look like a single error, is the
 place to look for a failure and has not been tried.
+
+## 2026-12-03
+
+The N-1 sweep on 12-01 only took branches out. This time the branches
+stay and a PMU goes (experiments/placement_pmu_loss.py). Losing a PMU
+means its rows leave H_pmu, which covers a unit that is offline and one
+an attacker has taken over, since a PMU the attacker writes no longer
+constrains anything.
+
+{2, 6, 9} with the bus 7 zero injection, one PMU lost:
+
+| lost | pinned (of 27) | open buses |
+|---|---|---|
+| bus 2 | 22 | 1, 2, 3 |
+| bus 6 | 19 | 6, 11, 12, 13 |
+| bus 9 | 17 | 7, 8, 9, 10, 14 |
+
+Placements that still pin everything after any one PMU is lost:
+
+| PMUs | with ZI | without |
+|---|---|---|
+| 3 to 6 | 0 | 0 |
+| 7 | 4 | 0 |
+| 8 | 40 | 0 |
+| 9 | 146 | 8 |
+
+The four seven-PMU sets are {2, 4, 6, 9, 13} plus 1 or 5 plus 10 or 11.
+I expected them to differ from the 20 branch-outage sets of 12-01, but
+all four are among those 20, so seven PMUs can cover a lost branch or a
+lost PMU, one at a time. The same seven as on 12-01 then, chosen from 4
+instead of 20.
+
+Both at once (one branch out and one PMU lost in the same case) needs 13
+PMUs with the zero injection and all 14 without. That is less a result
+than the topology: each of the six two-link buses (1, 3, 10, 11, 12, 14)
+with one link open can only be seen from itself or the far end of the
+other link, so it and both neighbours need PMUs. That is 12 buses, and
+bus 8 then needs 7 or 8. On case14 the joint criterion is too strict to
+be useful.
+
+pmu_loss_placements reuses robust_placements on the n-1 subsets and keeps
+a placement when all its subsets pass. A test checks it against a direct
+null space check of every 7-bus set with each PMU dropped; it fails if
+only one subset is checked, and the joint test fails if the outage nets
+are ignored. 60 tests.

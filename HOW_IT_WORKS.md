@@ -121,7 +121,7 @@ outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 56 tests, about 30 s
+pytest                                        # 60 tests, about 35 s
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/stealthy_attack.py         # about 4 min
@@ -129,6 +129,7 @@ python experiments/pmu_check.py               # about 3 min
 python experiments/pmu_placement.py           # about 10 s
 python experiments/placement_load.py          # about 10 s
 python experiments/placement_n1.py            # about 1 min
+python experiments/placement_pmu_loss.py      # about 45 s
 python experiments/zero_injection_attack.py   # about 3 min
 ```
 
@@ -187,6 +188,22 @@ PMUs, with or without the zero injection (20 placements with it, 6
 without); the best four cover 14 of the 19 outages, five 17, six 18. A
 fourth PMU added to {2, 6, 9} covers at most 14, on bus 13.
 
+Losing a PMU instead of a branch (placement_pmu_loss.py) is worse for
+{2, 6, 9}: without bus 2 it pins 22 states (buses 1, 2, 3 open), without
+bus 6 19 (6, 11, 12, 13), without bus 9 17 (7, 8, 9, 10, 14). A lost PMU
+here is one whose rows drop out of H_pmu, whether it went offline or the
+attacker took it over. Surviving any single loss takes seven current
+PMUs with the zero injection (4 placements, all on 2, 4, 6, 9 and 13,
+plus 1 or 5 and 10 or 11) and nine without (8 placements). All four
+seven-PMU sets are among the 20 that cover every branch outage, so one
+set of seven handles either failure on its own. Both at once, one branch
+out and one PMU lost, takes 13 PMUs with the zero injection and all 14
+without: a bus with two links, such as bus 1, that loses one link can
+only be seen from itself or the far end of the other, so both need a
+PMU. case14 has six such buses (1, 3, 10, 11, 12, 14), which forces
+PMUs on them and all their neighbours, 12 buses in all; bus 8, on its
+single transformer, then needs one of 7 or 8.
+
 The bus 8 direction that {2, 6, 9} leaves open without the constraint,
 run through the AC estimator (zero_injection_attack.py, 50 draws): with
 the bus 7 zero injection both tests catch every draw from 1 deg or
@@ -212,7 +229,8 @@ bound.
 - placement.py takes bus numbers as rows of pandapower's internal ppc
   tables, so it needs net.bus indexed 0..N-1 in ppc order. It raises
   ValueError for any other net rather than guess a mapping.
-- The N-1 sweep uses a single operating point per outage and only branch
-  outages. A PMU that fails is a different case and is not run.
+- The N-1 sweeps use one operating point per outage and treat a lost PMU
+  as losing all its rows. A PMU that loses one current channel but keeps
+  its voltage phasor is not modelled.
 - Only case14. The brute force placement search grows quickly with bus
   count; a larger case would need an integer program instead.

@@ -41,6 +41,11 @@ placements every time (figures/placement_load.png, about 10 seconds).
 in turn. {2, 6, 9} loses a bus in 8 of the 19 outages that keep the
 network connected, and it takes seven PMUs to cover all of them
 (figures/placement_n1.png, about 1 minute).
+`python experiments/placement_pmu_loss.py` keeps the branches and drops one
+PMU instead. Losing any one of {2, 6, 9} opens three to five buses;
+seven PMUs with the bus 7 zero injection (nine without) still pin every
+state after any single loss, and those four seven-PMU sets also cover
+every branch outage (figures/placement_pmu_loss.png, about 45 seconds).
 
 `python experiments/zero_injection_attack.py` runs the one attack those
 three PMUs leave open, on the angle and |V| of bus 8, through the
