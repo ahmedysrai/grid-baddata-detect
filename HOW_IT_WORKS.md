@@ -121,7 +121,7 @@ outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 60 tests, about 35 s
+pytest                                        # 68 tests, about 40 s
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/stealthy_attack.py         # about 4 min
@@ -203,6 +203,15 @@ only be seen from itself or the far end of the other, so both need a
 PMU. case14 has six such buses (1, 3, 10, 11, 12, 14), which forces
 PMUs on them and all their neighbours, 12 buses in all; bus 8, on its
 single transformer, then needs one of 7 or 8.
+
+These contingency counts agree with published ones. Patel et al. (Int.
+J. on Emerging Technologies 11(2), 2020, Tables 4 and 5) give 7 PMUs for
+line outages with and without the zero injection, and 9 without / 7 with
+it for a lost PMU, each with one placement found by a heuristic search;
+each of their four sets is among those found here. Almunif and Fan
+(University of South Florida, 2019, section 4.4) cover a lost PMU with a
+main set of four and a disjoint backup of five; all four of their
+nine-PMU unions are among the eight found here. The tests check both.
 
 The bus 8 direction that {2, 6, 9} leaves open without the constraint,
 run through the AC estimator (zero_injection_attack.py, 50 draws): with

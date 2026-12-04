@@ -595,3 +595,49 @@ a placement when all its subsets pass. A test checks it against a direct
 null space check of every 7-bus set with each PMU dropped; it fails if
 only one subset is checked, and the joint test fails if the outage nets
 are ignored. 60 tests.
+
+## 2026-12-04
+
+Compared the contingency counts of 12-01 and 12-03 with published ones.
+Two papers I could open give case14 numbers for the same current PMU
+model (a PMU sees its bus and every bus it has a branch to):
+
+- Patel, Tailor, Shrivastava and Shah, "Contingency Constrained Optimal
+  PMU Placement in Power System using Binary Sine Cosine Algorithm",
+  Int. J. on Emerging Technologies 11(2), 231-236, 2020. Tables 4 and 5.
+- Almunif and Fan, "Optimal PMU Placement for Modeling Power Grid
+  Observability with Mathematical Programming Methods", University of
+  South Florida, 2019 (power.eng.usf.edu/docs/papers/2019/PMU_placement.pdf).
+  Section 4.4 and Table 7.
+
+| case | Patel et al. | here |
+|---|---|---|
+| line outage, no ZI | 7, {1, 3, 6, 8, 9, 11, 13} | 7 (6 sets) |
+| line outage, ZI | 7, {1, 3, 6, 8, 9, 10, 13} | 7 (20 sets) |
+| PMU loss, no ZI | 9, {1, 2, 4, 6, 7, 8, 9, 10, 13} | 9 (8 sets) |
+| PMU loss, ZI | 7, {2, 4, 5, 6, 9, 10, 13} | 7 (4 sets) |
+
+Every count matches and every published set is one of the sets found
+here. Their search is a heuristic and returns one set; the brute force
+returns all of them, which is how I know, for instance, that the PMU loss
+set with ZI is one of only four.
+
+Almunif and Fan treat PMU loss differently: a main set of 4 ({2, 8, 10,
+13}) plus a disjoint backup of 5 that observes the system on its own.
+They list four backups, and main plus each one is 9 PMUs, all four among
+the eight nine-PMU sets of 12-03. A disjoint backup asks more than
+surviving any one loss, so it is a little surprising it costs nothing
+extra here. For the base case their NLP finds 5 solutions, the same
+number as the four-PMU placements of pmu_placement.py, and their main
+set is one of those (they only list that one).
+
+One difference in the line outage case: 12-01 skips the bus 7-8
+transformer because bus 8 is then islanded. Both published line outage
+sets have a PMU on bus 8 anyway, so this doesn't change the count, but
+some of the 20 sets with ZI have no PMU on 7 or 8 at all.
+
+None of this checks the null space test against an independent
+implementation; it checks that the topology rule both papers use and
+the rank of H_pmu here agree on case14. The test fails if
+pmu_loss_placements keeps a set when any one subset passes instead of
+all, and if robust_placements drops the zero injection rows. 68 tests.
