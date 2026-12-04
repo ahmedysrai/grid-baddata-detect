@@ -215,3 +215,50 @@ def test_a_branch_and_a_pmu_lost_together_need_almost_every_bus(case14_pf, outag
 def test_losing_a_pmu_needs_two_to_start_with(case14_pf):
     with pytest.raises(ValueError, match="two PMUs"):
         pmu_loss_placements([case14_pf], 1)
+
+
+def ieee_to_ppc(buses):
+    return tuple(b - 1 for b in buses)
+
+
+# Placements published for case14, in IEEE bus numbers. Patel et al. (Int.
+# J. on Emerging Technologies 11(2), 2020), Tables 4 and 5, found by a
+# binary sine cosine search; the search here should find each of them.
+PUBLISHED = [
+    ("line", False, (1, 3, 6, 8, 9, 11, 13)),
+    ("line", True, (1, 3, 6, 8, 9, 10, 13)),
+    ("pmu", False, (1, 2, 4, 6, 7, 8, 9, 10, 13)),
+    ("pmu", True, (2, 4, 5, 6, 9, 10, 13)),
+]
+
+
+@pytest.mark.parametrize("contingency, zero_injection, buses", PUBLISHED)
+def test_published_contingency_placements_are_found(
+    case14_pf, outages, contingency, zero_injection, buses
+):
+    # the published count is the minimum, and the published set is among ours
+    if contingency == "line":
+        nets = [case14_pf] + [n for _, _, n in outages]
+        search = robust_placements
+    else:
+        nets = [case14_pf]
+        search = pmu_loss_placements
+    assert search(nets, len(buses) - 1, zero_injection=zero_injection) == []
+    found = search(nets, len(buses), zero_injection=zero_injection)
+    assert ieee_to_ppc(buses) in found
+
+
+@pytest.mark.parametrize(
+    "backup", [(1, 4, 6, 7, 9), (1, 3, 6, 7, 9), (3, 5, 6, 7, 9), (4, 5, 6, 7, 9)]
+)
+def test_main_and_backup_sets_survive_a_pmu_loss(case14_pf, backup):
+    # Almunif and Fan (USF, 2019), section 4.4: main set {2, 8, 10, 13} and
+    # a disjoint backup that observes the system without it. That asks more
+    # than surviving any one loss, yet each union is one of the eight
+    # nine-PMU placements found here.
+    main = (2, 8, 10, 13)
+    _, optimal = best_placements(case14_pf, 4)
+    assert ieee_to_ppc(main) in optimal
+    assert ieee_to_ppc(backup) in robust_placements([case14_pf], 5)
+    union = tuple(sorted(ieee_to_ppc(main + backup)))
+    assert union in pmu_loss_placements([case14_pf], 9)
