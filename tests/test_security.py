@@ -1,0 +1,54 @@
+from itertools import combinations
+
+import numpy as np
+import pandapower.networks as pn
+from scipy.linalg import null_space
+
+from gridbad.security import dc_jacobian, security_index, security_indices
+
+# Sandberg, Teixeira and Johansson (KTH, 2010), eq. (8): four buses, lines
+# 1-2, 1-3, 2-4 with X = 1, bus 1 the reference, states (d2, d3, d4).
+# Rows: P1 injection, P12, P21, P24, P13.
+SANDBERG_4BUS = np.array(
+    [[-1, -1, 0], [-1, 0, 0], [1, 0, 0], [1, 0, -1], [0, -1, 0]], dtype=float
+)
+
+
+def test_matches_sandberg_table_1():
+    np.testing.assert_array_equal(security_indices(SANDBERG_4BUS), [2, 3, 3, 1, 2])
+
+
+def test_attack_is_in_range_of_h_and_hits_meter_k():
+    H = dc_jacobian(pn.case14())
+    alpha, a = security_index(H, 18)
+    c = np.linalg.lstsq(H, a, rcond=None)[0]
+    np.testing.assert_allclose(H @ c, a, atol=1e-9)
+    assert a[18] == 1.0
+    assert np.count_nonzero(a) == alpha
+
+
+def test_protecting_p13_raises_p1_index():
+    # With P13 fixed, d3 = 0, so moving P1 moves P12 and P21 too; d4 can
+    # follow d2 to keep P24 still. Worked by hand: 3 meters.
+    assert security_index(SANDBERG_4BUS, 0, protected=[4])[0] == 3
+    assert security_index(SANDBERG_4BUS, 3, protected=[3])[0] == np.inf
+
+
+def test_no_smaller_attack_on_case14_dc():
+    # The lowest index on the 54-meter set is 4 (around the 7-8
+    # transformer). Check every set of 3 meters: none has an attack that
+    # leaves all other rows still.
+    H = dc_jacobian(pn.case14())
+    alphas = security_indices(H)
+    assert alphas.min() == 4
+    for S in combinations(range(len(H)), 3):
+        rest = np.delete(H, S, axis=0)
+        N = null_space(rest)
+        assert N.size == 0 or np.abs(H[list(S)] @ N).max() < 1e-9
+
+
+def test_small_big_m_misses_a_large_ratio_attack():
+    # Zeroing the two copies of row 2 needs |H_1 c| = 1e5 for H_0 c = 1.
+    H = np.array([[1, -1], [0, 1], [1, -(1 - 1e-5)], [1, -(1 - 1e-5)]])
+    assert security_index(H, 0, big_m=1e3)[0] == 3
+    assert security_index(H, 0, big_m=1e6)[0] == 2
