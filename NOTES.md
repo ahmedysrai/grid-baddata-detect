@@ -641,3 +641,58 @@ implementation; it checks that the topology rule both papers use and
 the rank of H_pmu here agree on case14. The test fails if
 pmu_loss_placements keeps a set when any one subset passes instead of
 all, and if robust_placements drops the zero injection rows. 68 tests.
+
+## 2026-12-05
+
+Security index, from the attacker's side of the placement question:
+the fewest meters a stealthy a = H c has to write to change meter k.
+Sources opened this run:
+
+- Sandberg, Teixeira and Johansson, "On Security Indices for State
+  Estimators in Power Networks", KTH copy at
+  people.kth.se/~hsan/publications_files/SCS2010.pdf. The PDF I could read
+  has no venue line, so it is cited as the KTH copy. Defines alpha_k,
+  gives bounds only (sparsest column of H, and an l1 relaxation), Table I
+  for a four-bus example, and a case14 plot with 54 meters.
+- Hendrickx, Johansson, Jungers, Sandberg and Sou, arXiv:1204.6174: the
+  index is NP-hard in general (reduction from one-in-three 3SAT), same
+  four-bus values 2, 3, 3, 1, 2.
+- Kosut, Jia, Thomas, Tong, IEEE Trans. Smart Grid 2(4) 645-658, 2011,
+  doi:10.1109/TSG.2011.2163807. Kim and Poor, IEEE Trans. Smart Grid 2(2)
+  326-333, 2011, doi:10.1109/TSG.2011.2119336. Hug and Giampapa, IEEE
+  Trans. Smart Grid 3(3) 1362-1370, 2012, doi:10.1109/TSG.2012.2195338.
+  Only abstracts and index records for these three, so HOW_IT_WORKS says
+  what each does and claims nothing from inside them.
+
+gridbad.security solves alpha_k as a MILP (binary y per meter,
+|H_i c| <= M y_i on rows scaled to a largest entry of 1, H_k c = 1).
+The four-bus Table I comes back as 2, 3, 3, 1, 2. On case14 DC:
+
+| set | lowest | count at each index |
+|---|---|---|
+| Sandberg's 54 (P flow both ends, P inj) | 4 | 4: 4, 7: 38, 10: 2, 11: 4, 13: 6 |
+| this repo's 34 P meters | 3 | 3: 3, 5: 25, 7: 1, 8: 2, 9: 3 |
+| 34, bus 7 injection protected | 5 | 5: 23, 6: 4, 7: 1, 8: 2, 9: 3 |
+
+The lowest meters are the bus 7-8 transformer flow(s) and the bus 7 and 8
+injections: bus 8 hangs on that one branch. Brute force over all 3-meter
+subsets of the 54 finds no attack, so 4 is the true minimum there. The
+P injection at bus 14 has index 5 (flows 9-14, 13-14, injections 9, 13,
+14), the P half of the 10 meters the AC attack of 11-22 touched.
+
+The big-M value matters in two directions. Too small misses attacks that
+need a large |H_i c| relative to |H_k c| (a two-state example in the
+tests: M = 1e3 gives 3, 1e6 gives 2). Too large and HiGHS's integrality
+tolerance lets a y sit at about 1e-8 while its row moves by up to M times
+that, so the count is for an attack that does not exist. The first
+version only compared the objective with a recount and raised "MILP count
+10 but 11 meters move" at M = 1e5. Now the attack is solved again from the
+null space of the rows the MILP left at zero; at M = 1e5 that raises, at
+1e3 and 1e4 the DC indices agree, which the experiment checks.
+
+The AC Jacobian (82 rows, 27 states) did not work. Solves took 10 to 95 s
+for some meters, and for meters 14 and 18 the MILP's support has only a
+near null direction (smallest singular value 6e-5), so the re-solve
+raised. Before that, pandapower's H had 12 entries of 1e-14 to 1e-12 that
+are rounding, not structure (the smallest real one, scaled, is 3.8e-3).
+I stopped there and kept the experiment on DC. 74 tests.

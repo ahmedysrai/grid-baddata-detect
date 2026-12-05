@@ -88,6 +88,27 @@ every optimal placement rather than one.
 A zero injection bus adds two constraints the attacker cannot touch:
 P = Q = 0 there whatever the meters say. Bus 7 is the only one in case14.
 
+The attacker's side of placement is how many meters an attack needs.
+Sandberg, Teixeira and Johansson ("On Security Indices for State
+Estimators in Power Networks", KTH, 2010) define the security index of
+meter k as the fewest nonzero entries of $a = Hc$ with $a_k \ne 0$: the
+number of meters an attacker must write to change meter k unseen. They
+report bounds only; Hendrickx et al. (arXiv:1204.6174) show the problem
+is NP-hard in general. gridbad.security solves it as a mixed integer
+program with one binary per meter and a big-M bound, which takes about
+0.1 s per meter on the DC case14 sets, then solves the attack again from
+the null space of the rows the MILP left at zero so that the count
+belongs to an attack that exists. Their four-bus example (Table I) is a
+test. Other work on the same question, which I have not reproduced:
+Kosut, Jia, Thomas and Tong (IEEE Trans. Smart Grid 2(4), 645-658, 2011)
+find the smallest meter set that makes the grid unobservable with a
+graph method and propose a likelihood ratio detector for smaller attacks;
+Kim and Poor (IEEE Trans. Smart Grid 2(2), 326-333, 2011) pick which
+meters to protect and where to put secure PMUs with greedy algorithms;
+Hug and Giampapa (IEEE Trans. Smart Grid 3(3), 1362-1370, 2012) count the
+meters an AC attack needs with a graph algorithm and note that zero
+injection buses make it harder, which the bus 7 result here agrees with.
+
 ## What is simulated, and where that flatters the method
 
 The whole project is simulation based. The estimation experiments use one
@@ -121,7 +142,7 @@ outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 68 tests, about 40 s
+pytest                                        # 74 tests, about 47 s
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/stealthy_attack.py         # about 4 min
@@ -222,6 +243,19 @@ injection by about 3 MW, LNR flags 0.14 (0.07 to 0.26) against 0.02
 the mismatch by moving buses 7 and 9, so I think these rates are a lower
 bound.
 
+Security index (security_index.py, DC model, so P meters only). On the
+54-meter set Sandberg et al. use for case14 (P flow at both ends of every
+branch, P injection at every bus) the lowest index is 4, for the four
+meters around the bus 7-8 transformer: bus 8 hangs on that one branch, so
+moving its angle touches only those. 38 of the 54 meters have index 7.
+Their paper asks whether that much redundancy makes the case secure; the
+exact answer is that 4 meters are enough to change one meter unseen. On
+the 34 P meters of this repo's set the lowest is 3 (the same place) and
+25 of 34 have index 5. The bus 14 angle attack of stealthy_attack.py has
+index 5 here, the P half of the 10 meters it touched on the AC model.
+Protecting the bus 7 injection, as the zero injection does, lifts the
+lowest index to 5 and leaves no meter that three or four can reach.
+
 ## Limits and next steps
 
 - The SCADA power noise level needs a source before the detection rates mean
@@ -241,5 +275,11 @@ bound.
 - The N-1 sweeps use one operating point per outage and treat a lost PMU
   as losing all its rows. A PMU that loses one current channel but keeps
   its voltage phasor is not modelled.
+- The security index runs on the DC model only. On the AC Jacobian at
+  the estimate (82 rows, 27 states) some MILPs took 10 to 95 s, and for
+  two meters the MILP settled on a direction that is only nearly in the
+  null space of the untouched rows (smallest singular value 6e-5), which
+  gridbad.security rejects. A decoupled P-theta / Q-V model, or a
+  formulation that does not rely on big-M, might get through.
 - Only case14. The brute force placement search grows quickly with bus
   count; a larger case would need an integer program instead.
