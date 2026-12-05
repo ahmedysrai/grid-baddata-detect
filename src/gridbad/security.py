@@ -19,6 +19,7 @@ added as H_p c = 0.
 
 import numpy as np
 from pandapower.pypower.makeBdc import makeBdc
+from scipy.linalg import null_space
 from scipy.optimize import Bounds, LinearConstraint, milp
 
 from gridbad.placement import _ppc_with_voltages
@@ -58,7 +59,9 @@ def security_index(H, k, protected=(), big_m=1e3):
     exact among attacks with every |H_i c| <= big_m times |H_k c| on the
     scaled rows; an attack that needs a larger ratio is missed and the
     index can come out too high. Re-running with a larger big_m shows
-    whether that happened (security_index.py does).
+    whether that happened (security_index.py does). Too large a big_m runs
+    into the solver's integrality tolerance instead (1e5 on the case14 DC
+    set), which raises.
 
     Returns (alpha, a) with a in H's own units and a_k = 1, or (inf, None)
     when no stealthy attack changes meter k.
@@ -93,12 +96,22 @@ def security_index(H, k, protected=(), big_m=1e3):
         return np.inf, None
     if not out.success:
         raise RuntimeError(f"MILP failed: {out.message}")
-    c = out.x[:n]
+    # Re-solve c on the support the MILP chose, so rows with y = 0 are zero
+    # to rounding and not just to the solver's tolerance. On an
+    # ill-conditioned H the MILP can accept a direction that is only nearly
+    # in the null space of those rows; that raises here instead of
+    # returning a count for an attack that does not exist.
+    y = out.x[n:]
+    still = [free[i] for i in np.flatnonzero(y < 0.5)] + protected
+    N = null_space(Hs[still], rcond=1e-9) if still else np.eye(n)
+    g = Hs[k] @ N
+    if N.size == 0 or np.abs(g).max() < TOUCH_TOL:
+        raise RuntimeError("MILP support does not admit an attack on meter k")
+    c = N @ g / (g @ g)
     a_scaled = Hs @ c
     touched = np.abs(a_scaled) > TOUCH_TOL
     alpha = int(touched.sum())
-    if alpha != round(out.fun):
-        # a y rounded to 0 while its row still moved: integrality tolerance
+    if alpha > round(out.fun):
         raise RuntimeError(f"MILP count {out.fun:.3f} but {alpha} meters move")
     a = np.where(touched, np.asarray(H, dtype=float) @ c, 0.0)
     return alpha, a / a[k]

@@ -2,6 +2,7 @@ from itertools import combinations
 
 import numpy as np
 import pandapower.networks as pn
+import pytest
 from scipy.linalg import null_space
 
 from gridbad.security import dc_jacobian, security_index, security_indices
@@ -52,3 +53,12 @@ def test_small_big_m_misses_a_large_ratio_attack():
     H = np.array([[1, -1], [0, 1], [1, -(1 - 1e-5)], [1, -(1 - 1e-5)]])
     assert security_index(H, 0, big_m=1e3)[0] == 3
     assert security_index(H, 0, big_m=1e6)[0] == 2
+
+
+def test_large_big_m_raises_instead_of_miscounting():
+    # At M = 1e5 HiGHS's integrality tolerance lets a y round to 0 while
+    # its row still moves by up to 0.1, so the MILP picks a support that
+    # has no exact attack. That has to raise, not return a count.
+    H = dc_jacobian(pn.case14())
+    with pytest.raises(RuntimeError, match="does not admit"):
+        security_indices(H, big_m=1e5)
