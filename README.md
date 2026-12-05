@@ -55,6 +55,14 @@ a 1 degree or 0.02 pu shift (figures/zero_injection_attack.png, about 7
 minutes). These three set their thresholds on clean draws of their own
 setup and print each rate with a 95% interval.
 
+`python experiments/security_index.py` counts, for every meter, the
+fewest meters a stealthy attack on it has to write (the security index of
+Sandberg, Teixeira and Johansson), on the DC model. In the 54-meter set
+they used for this case it is 4 at the bus 7-8 transformer and 7 for most
+meters; on the 34 P meters here it is 3 and 5, and protecting the bus 7
+zero injection raises the lowest to 5 (figures/security_index.png, about
+20 seconds).
+
 HOW_IT_WORKS.md explains the method, what the simulation assumes and
 where that flatters the results. NOTES.md has the dated log behind every
 number.
