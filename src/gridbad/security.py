@@ -147,10 +147,8 @@ def greedy_protection(H, budget, protected=(), big_m=1e3):
     no weakest meter's index changes and the score cannot improve. Indices
     never fall when a meter is added to the protected set, so the best
     score over all meters is always reached by one of the candidates. By
-    the same argument, trying candidate j only re-solves the weakest
-    meters whose attack uses j; the full set of indices is solved only
-    when none of the weakest meters is left. A tie keeps the lower row
-    number.
+    the same argument, trying candidate j only re-solves the meters whose
+    attack uses j. A tie keeps the lower row number.
 
     Stops early once no meter can be attacked. Returns a list of
     (meter, lowest index, meters at it) after each pick.
@@ -159,30 +157,28 @@ def greedy_protection(H, budget, protected=(), big_m=1e3):
     chosen = sorted(set(protected))
     steps = []
     for _ in range(budget):
-        alphas = security_indices(H, chosen, big_m)
+        alphas = np.full(len(H), np.inf)
+        support = {}
+        for k in range(len(H)):
+            alphas[k], a = security_index(H, k, chosen, big_m)
+            if a is not None:
+                support[k] = set(np.flatnonzero(a).tolist())
         low, _ = weakest(alphas)
         if not np.isfinite(low):
             break
         weak = np.flatnonzero(alphas == low)
-        support = {
-            k: set(np.flatnonzero(security_index(H, k, chosen, big_m)[1])) for k in weak
-        }
         best = None
-        for j in sorted(set().union(*support.values())):
-            # A weakest meter whose attack avoids j keeps it, so only the
-            # ones whose attack uses j are solved again.
+        for j in sorted(set().union(*(support[k] for k in weak))):
+            # A meter whose attack avoids j keeps its index once j is
+            # protected, so only the meters whose attack uses j are solved
+            # again.
             new = sorted(chosen + [j])
-            left = sum(
-                1
-                for k in weak
-                if k != j
-                and (j not in support[k] or security_index(H, k, new, big_m)[0] == low)
-            )
-            if left:
-                score = (low, -left)
-            else:
-                low_j, count_j = weakest(security_indices(H, new, big_m))
-                score = (low_j, -count_j)
+            after = alphas.copy()
+            for k, used in support.items():
+                if j in used:
+                    after[k] = security_index(H, k, new, big_m)[0]
+            low_j, count_j = weakest(after)
+            score = (low_j, -count_j)
             if best is None or score > best[0]:
                 best = (score, j)
         (low_j, neg_count), j = best
