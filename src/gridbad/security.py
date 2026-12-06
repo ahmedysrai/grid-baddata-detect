@@ -123,3 +123,54 @@ def security_indices(H, protected=(), big_m=1e3):
         [security_index(H, k, protected, big_m)[0] for k in range(len(H))],
         dtype=float,
     )
+
+
+def weakest(alphas):
+    """(lowest finite index, how many meters have it), or (inf, 0)."""
+    finite = alphas[np.isfinite(alphas)]
+    if finite.size == 0:
+        return np.inf, 0
+    low = finite.min()
+    return low, int((finite == low).sum())
+
+
+def greedy_protection(H, budget, protected=(), big_m=1e3):
+    """Pick meters to protect, one at a time, to raise the lowest index.
+
+    Kim and Poor (IEEE TSG 2(2), 2011) pose choosing which meters to make
+    immune as a combinatorial problem and use a greedy pick. This one
+    scores a candidate by the security indices left after protecting it:
+    the higher the lowest index the better, and on a tie, the fewer meters
+    at that index. Only meters in the support of the attacks
+    security_index returns for the weakest meters are tried: protecting a
+    meter outside all of them leaves each of those attacks standing, so
+    no weakest meter's index changes and the score cannot improve. Indices
+    never fall when a meter is added to the protected set, so the best
+    score over all meters is always reached by one of the candidates. A
+    tie keeps the lower row number.
+
+    Stops early once no meter can be attacked. Returns a list of
+    (meter, lowest index, meters at it) after each pick.
+    """
+    H = np.asarray(H, dtype=float)
+    chosen = sorted(set(protected))
+    steps = []
+    for _ in range(budget):
+        alphas = security_indices(H, chosen, big_m)
+        low, _ = weakest(alphas)
+        if not np.isfinite(low):
+            break
+        cands = set()
+        for k in np.flatnonzero(alphas == low):
+            _, a = security_index(H, k, chosen, big_m)
+            cands.update(np.flatnonzero(a).tolist())
+        best = None
+        for j in sorted(cands):
+            low_j, count_j = weakest(security_indices(H, chosen + [j], big_m))
+            score = (low_j, -count_j)
+            if best is None or score > best[0]:
+                best = (score, j)
+        (low_j, neg_count), j = best
+        chosen = sorted(chosen + [j])
+        steps.append((j, low_j, -neg_count))
+    return steps

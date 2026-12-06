@@ -5,7 +5,13 @@ import pandapower.networks as pn
 import pytest
 from scipy.linalg import null_space
 
-from gridbad.security import dc_jacobian, security_index, security_indices
+from gridbad.security import (
+    dc_jacobian,
+    greedy_protection,
+    security_index,
+    security_indices,
+    weakest,
+)
 
 # Sandberg, Teixeira and Johansson (KTH, 2010), eq. (8): four buses, lines
 # 1-2, 1-3, 2-4 with X = 1, bus 1 the reference, states (d2, d3, d4).
@@ -62,3 +68,48 @@ def test_large_big_m_raises_instead_of_miscounting():
     H = dc_jacobian(pn.case14())
     with pytest.raises(RuntimeError, match="does not admit"):
         security_indices(H, big_m=1e5)
+
+
+def _best_score(H, protected):
+    scores = []
+    for j in range(len(H)):
+        if j in protected:
+            continue
+        low, count = weakest(security_indices(H, sorted(protected + [j])))
+        scores.append((low, -count))
+    return max(scores)
+
+
+def _ring_dc():
+    # Six buses in a ring with a 1-4 chord, all X = 1, bus 1 the
+    # reference. P flow at both ends of every line, then P injection.
+    lines = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0), (0, 3)]
+    A = np.zeros((len(lines), 6))
+    for i, (f, t) in enumerate(lines):
+        A[i, f], A[i, t] = 1, -1
+    return np.vstack([A, -A, A.T @ A])[:, 1:]
+
+
+def test_greedy_step_matches_trying_every_meter():
+    # The full search tries every meter; the greedy one only the attack
+    # supports. On the ring, also from a start with two meters protected.
+    ring = _ring_dc()
+    for H, start in [(SANDBERG_4BUS, []), (ring, []), (ring, [0, 14])]:
+        (_, low, count), *_ = greedy_protection(H, 1, protected=start)
+        assert (low, -count) == _best_score(H, start)
+
+
+def test_greedy_reaches_full_protection_at_rank():
+    # Once the protected rows have rank n, H c = 0 there forces c = 0, so
+    # nothing can be attacked; with fewer than n rows a nonzero c exists.
+    steps = greedy_protection(SANDBERG_4BUS, 5)
+    assert len(steps) == 3
+    assert steps[-1][1] == np.inf
+    assert all(np.isfinite(s[1]) for s in steps[:-1])
+    lows = [s[1] for s in steps]
+    assert lows == sorted(lows)
+
+
+def test_weakest_counts_ties_and_ignores_protected():
+    assert weakest(np.array([3, np.inf, 2, 2])) == (2, 2)
+    assert weakest(np.array([np.inf, np.inf])) == (np.inf, 0)
