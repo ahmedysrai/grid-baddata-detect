@@ -63,6 +63,12 @@ meters; on the 34 P meters here it is 3 and 5, and protecting the bus 7
 zero injection raises the lowest to 5 (figures/security_index.png, about
 20 seconds).
 
+`python experiments/protection.py` turns that around: it protects one
+meter at a time, each time the one that raises the lowest index most. On
+the 54-meter set the first pick is the bus 7 injection (4 to 7) and eight
+picks reach 18, nearly all of them bus injections
+(figures/protection.png, about 10 minutes).
+
 HOW_IT_WORKS.md explains the method, what the simulation assumes and
 where that flatters the results. NOTES.md has the dated log behind every
 number.

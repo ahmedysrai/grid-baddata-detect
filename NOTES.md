@@ -696,3 +696,63 @@ near null direction (smallest singular value 6e-5), so the re-solve
 raised. Before that, pandapower's H had 12 entries of 1e-14 to 1e-12 that
 are rounding, not structure (the smallest real one, scaled, is 3.8e-3).
 I stopped there and kept the experiment on DC. 74 tests.
+
+## 2026-12-06
+
+This run asks which meters to protect. The security index says where an
+attacker needs the fewest meters; the operator's side is which meters to make
+immune (authenticated, or a secure PMU) so that the lowest index goes up.
+Kim and Poor (TSG 2011) treat that as a combinatorial problem and pick
+greedily; I only have their abstract, so greedy_protection is my own
+version, not theirs.
+
+Score of a candidate = the lowest index after protecting it, then fewer
+meters at that index. Only meters in the attacks returned for the
+weakest meters can change the score (an attack that avoids the
+candidate is still there afterwards), so only those are tried. On the
+ring and four-bus tests the step matches trying every meter; in the
+experiment, steps 1 and 2 on the 54 set match too (7/34, then 7/21).
+
+The first version scored each candidate with all 54 indices and took
+about five minutes for the third pick alone. Re-solving only the weakest
+meters whose attack used the candidate fixed the early steps, but a candidate
+that breaks every weakest meter still needed all 54 again, which is most
+steps from pick 4 on. Re-solving only the meters whose attack uses the
+candidate (any other meter keeps its index) gave the same picks in 408 s
+instead of 708 s for eight picks on the 54 set, 166 s instead of 221 s on
+the 34 set.
+
+DC 54 (no meter protected at the start):
+
+| picks | meter added | lowest | meters at it |
+|---|---|---|---|
+| 0 | | 4 | 4 |
+| 1 | P inj 7 | 7 | 34 |
+| 2 | P inj 2 | 7 | 21 |
+| 3 | P inj 13 | 7 | 10 |
+| 4 | P inj 10 | 9 | 17 |
+| 5 | P inj 9 | 11 | 11 |
+| 6 | P 6-12 | 12 | 12 |
+| 7 | P inj 5 | 15 | 15 |
+| 8 | P inj 4 | 18 | 18 |
+
+DC 34 with the bus 7 injection already protected: 5 (23 meters), then
+P inj 2, P inj 13, P 10-11, P inj 9, P 6-12, P inj 5, P inj 4, P inj 6,
+ending at 14 after eight picks.
+
+- The first pick on the 54 set is the bus 7 injection, the meter the
+  zero injection already pins. It takes the lowest from 4 to 7, the same
+  jump the 2026-12-05 run saw on the 34 set (3 to 5).
+- Seven of eight picks are bus injections. An injection row ties a bus
+  angle to all its neighbours, so holding one fixed blocks more attacks
+  than holding a single branch flow.
+- From pick 5 on, the lowest index equals the number of meters at it,
+  which fits one attack per step touching all of them. I did not check
+  that directly.
+- No attack at all needs 13 protected rows of full rank (H_p c = 0 then
+  forces c = 0). Eight picks are not there. A longer run before I capped
+  it gave 25 at pick 9 (P inj 6) and 28 at pick 10 (P 4-7), about ten
+  minutes per step, which is why the script stops at --picks 8.
+
+Run time: about 7 min for the 54 set, 3 min for the 34 set, plus about
+12 min for --check. 77 tests.

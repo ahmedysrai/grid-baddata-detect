@@ -104,7 +104,8 @@ Kosut, Jia, Thomas and Tong (IEEE Trans. Smart Grid 2(4), 645-658, 2011)
 find the smallest meter set that makes the grid unobservable with a
 graph method and propose a likelihood ratio detector for smaller attacks;
 Kim and Poor (IEEE Trans. Smart Grid 2(2), 326-333, 2011) pick which
-meters to protect and where to put secure PMUs with greedy algorithms;
+meters to protect and where to put secure PMUs with greedy algorithms
+(protection.py has a greedy pick of its own, not theirs);
 Hug and Giampapa (IEEE Trans. Smart Grid 3(3), 1362-1370, 2012) count the
 meters an AC attack needs with a graph algorithm and note that zero
 injection buses make it harder, which the bus 7 result here agrees with.
@@ -142,7 +143,7 @@ outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 74 tests, about 47 s
+pytest                                        # 77 tests, about 60 s
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/stealthy_attack.py         # about 4 min
@@ -152,6 +153,8 @@ python experiments/placement_load.py          # about 10 s
 python experiments/placement_n1.py            # about 1 min
 python experiments/placement_pmu_loss.py      # about 45 s
 python experiments/zero_injection_attack.py   # about 3 min
+python experiments/security_index.py          # about 20 s
+python experiments/protection.py              # about 10 min
 ```
 
 Each script prints the tables quoted in NOTES.md and writes its figure to
@@ -255,6 +258,18 @@ the 34 P meters of this repo's set the lowest is 3 (the same place) and
 index 5 here, the P half of the 10 meters it touched on the AC model.
 Protecting the bus 7 injection, as the zero injection does, lifts the
 lowest index to 5 and leaves no meter that three or four can reach.
+
+Protection (protection.py). gridbad.security.greedy_protection adds one
+protected meter at a time, choosing the one that leaves the highest
+lowest index and then the fewest meters at it. On the 54-meter set its
+first pick is the bus 7 injection, which takes the lowest index from 4 to
+7; eight picks reach 18, and seven of the eight are bus injections, since
+an injection row ties a bus angle to all its neighbours. On the 34 P
+meters with the zero injection already protected, eight more picks take
+the lowest from 5 to 14. Removing every attack needs 13 protected rows of
+full rank; the script stops at eight because each later step takes about
+ten minutes. On the 54 set, trying every meter at the first two steps
+gives the same score as the greedy pick.
 
 ## Limits and next steps
 
