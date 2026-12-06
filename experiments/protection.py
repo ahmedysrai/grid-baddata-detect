@@ -1,0 +1,122 @@
+"""Which case14 meters to protect, and how fast the lowest index rises.
+
+    python experiments/protection.py [--picks 8] [--check]
+
+Greedy protection (gridbad.security.greedy_protection) on the two DC meter
+sets of security_index.py: Sandberg et al.'s 54 meters, and this repo's
+34 P meters with the bus 7 zero injection already protected. Each step
+protects one meter, up to --picks. Protecting n = 13 rows of full rank
+leaves no attack at all (H_p c = 0 forces c = 0), so the question is how
+far fewer picks get. Steps past about eight are slow (ten minutes each on
+the 54 set) because the remaining attacks touch 25 or more meters and the
+MILPs get harder.
+
+Prints the meter picked at each step with the lowest index and how many
+meters sit at it, and writes figures/protection.png. --check also tries
+every meter at the first two steps on the 54 set and prints the best
+score found that way next to the greedy one (a few minutes).
+"""
+
+import argparse
+import pathlib
+import time
+import warnings
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandapower as pp
+import pandapower.networks as pn
+import pandas as pd
+
+from gridbad.security import dc_jacobian, greedy_protection, security_indices, weakest
+
+warnings.filterwarnings("ignore", category=FutureWarning)
+warnings.filterwarnings("ignore", category=pd.errors.SettingWithCopyWarning)
+
+ZI_BUS = 6  # bus 7
+FIG = pathlib.Path(__file__).resolve().parent.parent / "figures" / "protection.png"
+
+
+def dc_labels(net):
+    br = net._ppc["branch"][:, :2].real.astype(int) + 1
+    return (
+        [f"P {f}-{t}" for f, t in br]
+        + [f"P {t}-{f}" for f, t in br]
+        + [f"P inj {b + 1}" for b in range(len(net.bus))]
+    )
+
+
+def run(name, H, labels, picks_max, start=()):
+    t0 = time.time()
+    low, count = weakest(security_indices(H, list(start)))
+    print(f"\n{name}: m = {len(H)}, protected at start {len(start)}")
+    print(f"  0 picks: lowest {low:.0f} ({count} meters)")
+    lows, picks = [low], []
+    for i in range(1, picks_max + 1):
+        steps = greedy_protection(H, 1, protected=list(start) + picks)
+        if not steps:
+            break
+        j, low, count = steps[0]
+        shown = "none attackable" if not np.isfinite(low) else f"lowest {low:.0f}"
+        print(f"  {i:2d} picks: + {labels[j]:<10} {shown} ({count} meters)")
+        lows.append(low)
+        picks.append(j)
+    print(f"  {time.time() - t0:.0f} s")
+    return lows, picks
+
+
+def check(H, picks):
+    chosen = []
+    for step in range(2):
+        scores = []
+        for j in range(len(H)):
+            if j not in chosen:
+                low, count = weakest(security_indices(H, sorted(chosen + [j])))
+                scores.append((low, -count))
+        best = max(scores)
+        greedy = weakest(security_indices(H, sorted(chosen + [picks[step]])))
+        print(
+            f"  step {step + 1}: every meter {best[0]:.0f}/{-best[1]}, "
+            f"greedy {greedy[0]:.0f}/{greedy[1]}"
+        )
+        chosen.append(picks[step])
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--picks", type=int, default=8)
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args()
+
+    net = pn.case14()
+    pp.runpp(net, numba=False)
+    H = dc_jacobian(net)
+    labels = dc_labels(net)
+    n_br = len(net._ppc["branch"])
+    ours = list(range(n_br)) + list(range(2 * n_br, len(H)))
+    H34, lab34 = H[ours], [labels[i] for i in ours]
+    zi = lab34.index(f"P inj {ZI_BUS + 1}")
+
+    curves = {}
+    curves["DC 54"], picks54 = run("DC 54", H, labels, args.picks)
+    curves["DC 34 + ZI"], _ = run("DC 34 + ZI", H34, lab34, args.picks, [zi])
+    if args.check:
+        print("\nDC 54, best lowest/count over every meter vs greedy:")
+        check(H, picks54)
+
+    fig, ax = plt.subplots(figsize=(6, 4))
+    for name, lows in curves.items():
+        lows = np.array(lows, dtype=float)
+        k = np.flatnonzero(np.isfinite(lows))
+        ax.step(k, lows[k], where="post", marker="o", label=name)
+    ax.set_xlabel("meters protected by greedy pick (bus 7 ZI not counted)")
+    ax.set_ylabel("lowest security index")
+    ax.set_title("case14 DC: lowest index as meters are protected")
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(FIG, dpi=150)
+    print(f"\nwrote {FIG}")
+
+
+if __name__ == "__main__":
+    main()
