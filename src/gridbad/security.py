@@ -146,8 +146,11 @@ def greedy_protection(H, budget, protected=(), big_m=1e3):
     meter outside all of them leaves each of those attacks standing, so
     no weakest meter's index changes and the score cannot improve. Indices
     never fall when a meter is added to the protected set, so the best
-    score over all meters is always reached by one of the candidates. A
-    tie keeps the lower row number.
+    score over all meters is always reached by one of the candidates. By
+    the same argument, trying candidate j only re-solves the weakest
+    meters whose attack uses j; the full set of indices is solved only
+    when none of the weakest meters is left. A tie keeps the lower row
+    number.
 
     Stops early once no meter can be attacked. Returns a list of
     (meter, lowest index, meters at it) after each pick.
@@ -160,14 +163,26 @@ def greedy_protection(H, budget, protected=(), big_m=1e3):
         low, _ = weakest(alphas)
         if not np.isfinite(low):
             break
-        cands = set()
-        for k in np.flatnonzero(alphas == low):
-            _, a = security_index(H, k, chosen, big_m)
-            cands.update(np.flatnonzero(a).tolist())
+        weak = np.flatnonzero(alphas == low)
+        support = {
+            k: set(np.flatnonzero(security_index(H, k, chosen, big_m)[1])) for k in weak
+        }
         best = None
-        for j in sorted(cands):
-            low_j, count_j = weakest(security_indices(H, chosen + [j], big_m))
-            score = (low_j, -count_j)
+        for j in sorted(set().union(*support.values())):
+            # A weakest meter whose attack avoids j keeps it, so only the
+            # ones whose attack uses j are solved again.
+            new = sorted(chosen + [j])
+            left = sum(
+                1
+                for k in weak
+                if k != j
+                and (j not in support[k] or security_index(H, k, new, big_m)[0] == low)
+            )
+            if left:
+                score = (low, -left)
+            else:
+                low_j, count_j = weakest(security_indices(H, new, big_m))
+                score = (low_j, -count_j)
             if best is None or score > best[0]:
                 best = (score, j)
         (low_j, neg_count), j = best
