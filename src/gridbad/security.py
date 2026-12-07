@@ -134,6 +134,26 @@ def weakest(alphas):
     return low, int((finite == low).sum())
 
 
+def weakest_attacks(H, protected=(), big_m=1e3):
+    """The lowest index and the distinct attacks that reach it.
+
+    Each meter at the lowest index gets the attack security_index returns
+    for it; meters that share an attack share its support, so the list
+    is those supports with repeats removed, each a sorted tuple of rows.
+    Every meter in a support has an index no higher than its size, so a
+    support of the lowest size is exactly a set of weakest meters. When
+    several attacks of that size reach one meter, only the one the MILP
+    returned is listed. Returns (inf, []) when nothing can be attacked.
+    """
+    H = np.asarray(H, dtype=float)
+    found = [security_index(H, k, protected, big_m) for k in range(len(H))]
+    low, _ = weakest(np.array([f[0] for f in found], dtype=float))
+    if not np.isfinite(low):
+        return low, []
+    supports = {tuple(np.flatnonzero(a).tolist()) for alpha, a in found if alpha == low}
+    return low, sorted(supports)
+
+
 def greedy_protection(H, budget, protected=(), big_m=1e3):
     """Pick meters to protect, one at a time, to raise the lowest index.
 

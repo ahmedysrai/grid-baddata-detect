@@ -11,6 +11,7 @@ from gridbad.security import (
     security_index,
     security_indices,
     weakest,
+    weakest_attacks,
 )
 
 # Sandberg, Teixeira and Johansson (KTH, 2010), eq. (8): four buses, lines
@@ -113,3 +114,23 @@ def test_greedy_reaches_full_protection_at_rank():
 def test_weakest_counts_ties_and_ignores_protected():
     assert weakest(np.array([3, np.inf, 2, 2])) == (2, 2)
     assert weakest(np.array([np.inf, np.inf])) == (np.inf, 0)
+
+
+def test_weakest_attacks_on_sandberg_and_two_blocks():
+    # P24 is critical in the four-bus case, so its attack is itself.
+    assert weakest_attacks(SANDBERG_4BUS) == (1, [(3,)])
+    # Two states measured twice each: four meters at index 2, two attacks.
+    H = np.array([[1, 0], [2, 0], [0, 1], [0, 3]], dtype=float)
+    assert weakest_attacks(H) == (2, [(0, 1), (2, 3)])
+    assert weakest_attacks(SANDBERG_4BUS, protected=[0, 3, 4]) == (np.inf, [])
+
+
+def test_case14_dc_weakest_attack_is_the_transformer_to_bus_8():
+    # Bus 8 hangs off bus 7 by one transformer, so moving its angle moves
+    # the flow at both ends and the two bus injections: one attack, four
+    # meters: rows 18 and 38 are branch 7-8 at both ends (20 branches, the
+    # transformers after the lines), 46 and 47 the injections at buses 7
+    # and 8.
+    low, attacks = weakest_attacks(dc_jacobian(pn.case14()))
+    assert low == 4
+    assert attacks == [(18, 38, 46, 47)]
