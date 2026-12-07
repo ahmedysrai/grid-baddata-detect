@@ -143,7 +143,7 @@ outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 77 tests, about 60 s
+pytest                                        # 79 tests, about 95 s
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/stealthy_attack.py         # about 4 min
@@ -154,7 +154,7 @@ python experiments/placement_n1.py            # about 1 min
 python experiments/placement_pmu_loss.py      # about 45 s
 python experiments/zero_injection_attack.py   # about 3 min
 python experiments/security_index.py          # about 20 s
-python experiments/protection.py              # about 10 min
+python experiments/protection.py              # about 20 min
 ```
 
 Each script prints the tables quoted in NOTES.md and writes its figure to
@@ -269,7 +269,12 @@ meters with the zero injection already protected, eight more picks take
 the lowest from 5 to 14. Removing every attack needs 13 protected rows of
 full rank; the script stops at eight because each later step takes about
 ten minutes. On the 54 set, trying every meter at the first two steps
-gives the same score as the greedy pick.
+gives the same score as the greedy pick. The script also lists the
+distinct attacks at the lowest index (gridbad.security.weakest_attacks).
+The lowest only rises once a pick has broken all of them: on the 54 set
+there are six attacks of size 7 after the first pick, and it takes three
+more picks to clear them. From pick 5 on there is a single weakest
+attack, so the lowest index equals the number of meters at it.
 
 ## Limits and next steps
 

@@ -756,3 +756,47 @@ ending at 14 after eight picks.
 
 Run time: about 7 min for the 54 set, 3 min for the 34 set, plus about
 12 min for --check. 77 tests.
+
+## 2026-12-07
+
+Checked the reading from yesterday that, from pick 5 on, the lowest index
+equals the number of meters at it because one attack touches all of them.
+gridbad.security.weakest_attacks collects the attack the MILP returns for
+each meter at the lowest index and drops repeats; protection.py now
+prints how many there are at each step.
+
+DC 54:
+
+| picks | meter added | lowest | meters at it | attacks |
+|---|---|---|---|---|
+| 0 | | 4 | 4 | 1 |
+| 1 | P inj 7 | 7 | 34 | 6 |
+| 2 | P inj 2 | 7 | 21 | 4 |
+| 3 | P inj 13 | 7 | 10 | 2 |
+| 4 | P inj 10 | 9 | 17 | 2 |
+| 5 | P inj 9 | 11 | 11 | 1 |
+| 6 | P 6-12 | 12 | 12 | 1 |
+| 7 | P inj 5 | 15 | 15 | 1 |
+| 8 | P inj 4 | 18 | 18 | 1 |
+
+DC 34 + ZI: 6 attacks over 23 meters at the start, then 4, 2, 2, and one
+attack from pick 4 on except pick 7 (lowest 11, two attacks over 21
+meters).
+
+- The reading holds: from pick 5 on the 54 set there is a single weakest
+  attack, and its support is exactly the meters at the lowest index. The
+  same is true at the start, where the one attack is the bus 7-8
+  transformer (both flow ends and both injections).
+- Picks 1 to 3 hold the lowest at 7 because there are six attacks of
+  size 7 and each pick breaks only the ones that use it. They overlap
+  (six attacks of 7 over 34 meters), so the meter count drops faster
+  than the attack count. The lowest only rises at pick 4, when the last
+  two are gone at once.
+- The MILP returns one attack per meter, so a second attack of the same
+  size could be missed. A one-off check in a scratch script on the 54 set
+  says it was not: at every step the attacks confined to the meters at
+  the lowest index span a space whose dimension (null space of the other
+  rows) equals the number of distinct attacks found.
+
+Printing the attacks costs a second full pass per step: the run is now
+about 13 min for the 54 set and 5.5 min for the 34 set. 79 tests.
