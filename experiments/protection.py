@@ -11,10 +11,13 @@ far fewer picks get. Steps past about eight are slow (ten minutes each on
 the 54 set) because the remaining attacks touch 25 or more meters and the
 MILPs get harder.
 
-Prints the meter picked at each step with the lowest index and how many
-meters sit at it, and writes figures/protection.png. --check also tries
-every meter at the first two steps on the 54 set and prints the best
-score found that way next to the greedy one (a few minutes).
+Prints the meter picked at each step with the lowest index, how many
+meters sit at it and how many distinct attacks reach them
+(gridbad.security.weakest_attacks), and writes figures/protection.png.
+The lowest index only rises once every one of those attacks is broken.
+--check also tries every meter at the first two steps on the 54 set and
+prints the best score found that way next to the greedy one (a few
+minutes).
 """
 
 import argparse
@@ -28,7 +31,13 @@ import pandapower as pp
 import pandapower.networks as pn
 import pandas as pd
 
-from gridbad.security import dc_jacobian, greedy_protection, security_indices, weakest
+from gridbad.security import (
+    dc_jacobian,
+    greedy_protection,
+    security_indices,
+    weakest,
+    weakest_attacks,
+)
 
 warnings.filterwarnings("ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", category=pd.errors.SettingWithCopyWarning)
@@ -46,21 +55,33 @@ def dc_labels(net):
     )
 
 
+def at_lowest(H, protected):
+    """Lowest index, meters at it, and distinct attacks those meters share."""
+    low, attacks = weakest_attacks(H, protected)
+    meters = set().union(*attacks) if attacks else set()
+    return low, len(meters), len(attacks)
+
+
 def run(name, H, labels, picks_max, start=()):
     t0 = time.time()
-    low, count = weakest(security_indices(H, list(start)))
+    low, count, n_att = at_lowest(H, list(start))
     print(f"\n{name}: m = {len(H)}, protected at start {len(start)}")
-    print(f"  0 picks: lowest {low:.0f} ({count} meters)")
+    print(f"  0 picks: lowest {low:.0f} ({count} meters, {n_att} attacks)")
     lows, picks = [low], []
     for i in range(1, picks_max + 1):
         steps = greedy_protection(H, 1, protected=list(start) + picks)
         if not steps:
             break
         j, low, count = steps[0]
-        shown = "none attackable" if not np.isfinite(low) else f"lowest {low:.0f}"
-        print(f"  {i:2d} picks: + {labels[j]:<10} {shown} ({count} meters)")
-        lows.append(low)
         picks.append(j)
+        if np.isfinite(low):
+            again = at_lowest(H, list(start) + picks)
+            assert again[:2] == (low, count), (again, low, count)
+            shown = f"lowest {low:.0f} ({count} meters, {again[2]} attacks)"
+        else:
+            shown = "none attackable"
+        print(f"  {i:2d} picks: + {labels[j]:<10} {shown}")
+        lows.append(low)
     print(f"  {time.time() - t0:.0f} s")
     return lows, picks
 
