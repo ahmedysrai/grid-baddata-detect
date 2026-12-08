@@ -18,9 +18,13 @@ only nearly in the null space (smallest singular value 6e-5), which
 security_index rejects. See NOTES.md 2026-12-05.
 
 Each is solved with big-M 1e3 and 1e4 and the two must agree (see
-security_index's docstring). Prints the count of meters at each index, the
-meters with the lowest index, and writes figures/security_index.png.
-About 10 s.
+security_index's docstring). Agreement cannot rule out an attack that
+needs a larger ratio, so each is also checked against brute_force_indices
+up to BRUTE meters, which has no big-M: where the brute force finds an
+index the MILP must match it, and elsewhere the MILP must be above BRUTE.
+Prints the count of meters at each index, the meters with the lowest
+index, how many indices the brute force confirms, and writes
+figures/security_index.png. About a minute.
 """
 
 import pathlib
@@ -32,12 +36,13 @@ import pandapower as pp
 import pandapower.networks as pn
 import pandas as pd
 
-from gridbad.security import dc_jacobian, security_indices
+from gridbad.security import brute_force_indices, dc_jacobian, security_indices
 
 warnings.filterwarnings("ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", category=pd.errors.SettingWithCopyWarning)
 
 ZI_BUS = 6  # bus 7
+BRUTE = 4  # C(54, 4) null spaces, about 30 s
 FIG = pathlib.Path(__file__).resolve().parent.parent / "figures" / "security_index.png"
 
 
@@ -56,6 +61,10 @@ def solve(name, H, labels, protected=()):
     a4 = security_indices(H, protected, big_m=1e4)
     if not np.array_equal(a3, a4):
         raise RuntimeError(f"{name}: big-M 1e3 and 1e4 disagree")
+    brute = brute_force_indices(H, BRUTE, protected)
+    found = brute <= BRUTE
+    if not (np.array_equal(a3[found], brute[found]) and np.all(a3[~found] > BRUTE)):
+        raise RuntimeError(f"{name}: MILP and brute force disagree")
     finite = a3[np.isfinite(a3)].astype(int)
     counts = np.bincount(finite)
     print(f"\n{name}: m = {len(H)}, n = {H.shape[1]}, protected {len(protected)}")
@@ -65,6 +74,12 @@ def solve(name, H, labels, protected=()):
     low = np.flatnonzero(a3 == finite.min())
     print(f"  lowest ({finite.min()}): " + ", ".join(labels[k] for k in low))
     print(f"  median {np.median(finite):.0f}")
+    exact = found | (np.isfinite(a3) & (a3 == BRUTE + 1))
+    n = np.isfinite(a3).sum()
+    print(
+        f"  brute force to {BRUTE} meters confirms {exact.sum()} of {n}; "
+        f"the other {n - exact.sum()} are MILP values, at least {BRUTE + 1}"
+    )
     return finite
 
 
