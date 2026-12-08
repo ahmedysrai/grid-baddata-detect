@@ -800,3 +800,41 @@ meters).
 
 Printing the attacks costs a second full pass per step: the run is now
 about 13 min for the 54 set and 5.5 min for the 34 set. 79 tests.
+
+## 2026-12-08
+
+Cold read before the v1.0 tag: a fresh session with no context reviewed
+the repo as a state estimation engineer would. Most of what it found was
+wording, but one point was real. The security index MILP is only exact
+among attacks within its big-M ratio, and agreement between M = 1e3 and
+1e4 cannot rule out an attack that needs more (the test with the 1e5
+ratio shows the failure). So the 7s on the 54 set were MILP values
+written up as exact.
+
+gridbad.security.brute_force_indices tries every set of up to N meters
+with no bound: for each set, any c in the null space of the other rows
+moves only meters in the set. Up to 4 meters:
+
+| set | m | confirmed | rest |
+|---|---|---|---|
+| DC 54 | 54 | 4 (the 4s) | 50 at least 5 |
+| DC 34 | 34 | 28 (3s and 5s) | 6 at least 5 |
+| DC 34 + ZI | 33 | 23 (the 5s) | 10 at least 5 |
+
+Every value it reaches matches the MILP. 4 meters takes about 30 s on the
+54 set (340 000 null spaces); 5 would be about 3.5 million, so the 7s stay
+MILP values. The greedy protection numbers past the first pick are also
+MILP values only.
+
+Reran stealthy_attack, pmu_check, zero_injection_attack and
+security_index: each printed the numbers already here and wrote a figure
+identical to the committed one. Run times in this container were 5, 7,
+5 min and 1 min with the brute force; the README and HOW_IT_WORKS had
+three different figures for some of these, now one. The stealthy run
+also shows LNR at 0.04 for the exact AC attack at 20 and 30 deg, which
+HOW_IT_WORKS had rounded into "the clean rate".
+
+Also from the read: pyproject asked for setuptools 68, but the
+`license = "MIT"` string form needs 77 (a build with 70 stops on
+project.license). And two test comments named buses by 0-based index.
+81 tests.
