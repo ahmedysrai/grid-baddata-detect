@@ -18,7 +18,7 @@ The virtual rows replace the two bus 7 meters, so m stays 82, but their
 and Sidak values are only printed for comparison. Failed estimates count
 as flagged. Prints one draw in detail, the fraction of draws flagged with
 its 95% Wilson interval, and writes figures/zero_injection_attack.png
-(bars are the same intervals). About 7 minutes with the defaults.
+(bars are the same intervals). About 5 minutes with the defaults.
 """
 
 import argparse

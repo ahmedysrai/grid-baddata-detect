@@ -98,8 +98,14 @@ is NP-hard in general. gridbad.security solves it as a mixed integer
 program with one binary per meter and a big-M bound, which takes about
 0.1 s per meter on the DC case14 sets, then solves the attack again from
 the null space of the rows the MILP left at zero so that the count
-belongs to an attack that exists. Their four-bus example (Table I) is a
-test. Other work on the same question, which I have not reproduced:
+belongs to an attack that exists. The big-M bound means a count is only
+exact among attacks whose largest meter change is at most M times the
+change on meter k; agreement between M = 1e3 and 1e4 does not rule out an
+attack that needs more. brute_force_indices tries every set of up to a
+few meters instead, with no bound, and security_index.py checks the MILP
+against it up to 4 meters. Their four-bus example (Table I) is a
+test. Other work on the same question, which I have not reproduced and know
+only from the abstracts:
 Kosut, Jia, Thomas and Tong (IEEE Trans. Smart Grid 2(4), 645-658, 2011)
 find the smallest meter set that makes the grid unobservable with a
 graph method and propose a likelihood ratio detector for smaller attacks;
@@ -143,17 +149,17 @@ outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 79 tests, about 95 s
+pytest                                        # 81 tests, about 90 s
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
-python experiments/stealthy_attack.py         # about 4 min
-python experiments/pmu_check.py               # about 3 min
+python experiments/stealthy_attack.py         # about 5 min
+python experiments/pmu_check.py               # about 7 min
 python experiments/pmu_placement.py           # about 10 s
 python experiments/placement_load.py          # about 10 s
 python experiments/placement_n1.py            # about 1 min
 python experiments/placement_pmu_loss.py      # about 45 s
-python experiments/zero_injection_attack.py   # about 3 min
-python experiments/security_index.py          # about 20 s
+python experiments/zero_injection_attack.py   # about 5 min
+python experiments/security_index.py          # about 1 min
 python experiments/protection.py              # about 20 min
 ```
 
@@ -170,7 +176,8 @@ chi-square 0.47.
 
 Stealthy attack on the bus 14 angle, 50 draws (stealthy_attack.py): it
 touches 10 meters. The exact AC attack is flagged at the clean rate (0.02,
-interval 0.00 to 0.10) at every size up to 30 deg, where 10 deg alone moves the bus 14 P
+interval 0.00 to 0.10) at every size up to 30 deg, apart from LNR at
+0.04 (0.01 to 0.13) at 20 and 30 deg, where 10 deg alone moves the bus 14 P
 injection by about 105 MW against a real load of 14.9 MW. A shift that
 size would fail any check of the estimate against expected load, so the
 large sizes only show what the residual tests miss. The linear
@@ -239,22 +246,25 @@ nine-PMU unions are among the eight found here. The tests check both.
 
 The bus 8 direction that {2, 6, 9} leaves open without the constraint,
 run through the AC estimator (zero_injection_attack.py, 50 draws): with
-the bus 7 zero injection both tests catch every draw from 1 deg or
-0.02 pu. Smaller shifts get through; at 0.25 deg, which moves the bus 7
+the bus 7 zero injection both tests catch every draw from 1 deg or 0.02
+pu. Smaller shifts get through; at 0.25 deg, which moves the bus 7
 injection by about 3 MW, LNR flags 0.14 (0.07 to 0.26) against 0.02
-(0.00 to 0.10) on clean data, too close to tell apart with 50 draws. The PMUs are not in z in that run, and the estimator spreads
-the mismatch by moving buses 7 and 9, so I think these rates are a lower
-bound.
+(0.00 to 0.10) on clean data, too close to tell apart with 50 draws. The
+PMUs are not in z in that run, so these rates are for the zero injection
+alone; how the {2, 6, 9} rows would change them has not been run.
 
 Security index (security_index.py, DC model, so P meters only). On the
 54-meter set Sandberg et al. use for case14 (P flow at both ends of every
 branch, P injection at every bus) the lowest index is 4, for the four
 meters around the bus 7-8 transformer: bus 8 hangs on that one branch, so
-moving its angle touches only those. 38 of the 54 meters have index 7.
-Their paper asks whether that much redundancy makes the case secure; the
-exact answer is that 4 meters are enough to change one meter unseen. On
-the 34 P meters of this repo's set the lowest is 3 (the same place) and
-25 of 34 have index 5. The bus 14 angle attack of stealthy_attack.py has
+moving its angle touches only those. The MILP gives 7 for 38 of the 54
+meters. Their paper asks whether that much redundancy makes the case
+secure; 4 meters are enough to change one meter unseen, and the brute
+force over every set of up to 4 meters confirms that none of 3 or fewer
+exists. It cannot reach the 7s, so for those the brute force only shows
+at least 5. On the 34 P meters of this repo's set the lowest is 3 (the
+same place) and 25 of 34 have index 5; the brute force confirms all 28
+of those values. The bus 14 angle attack of stealthy_attack.py has
 index 5 here, the P half of the 10 meters it touched on the AC model.
 Protecting the bus 7 injection, as the zero injection does, lifts the
 lowest index to 5 and leaves no meter that three or four can reach.
@@ -262,19 +272,21 @@ lowest index to 5 and leaves no meter that three or four can reach.
 Protection (protection.py). gridbad.security.greedy_protection adds one
 protected meter at a time, choosing the one that leaves the highest
 lowest index and then the fewest meters at it. On the 54-meter set its
-first pick is the bus 7 injection, which takes the lowest index from 4 to
-7; eight picks reach 18, and seven of the eight are bus injections, since
-an injection row ties a bus angle to all its neighbours. On the 34 P
-meters with the zero injection already protected, eight more picks take
-the lowest from 5 to 14. Removing every attack needs 13 protected rows of
-full rank; the script stops at eight because each later step takes about
-ten minutes. On the 54 set, trying every meter at the first two steps
-gives the same score as the greedy pick. The script also lists the
-distinct attacks at the lowest index (gridbad.security.weakest_attacks).
-The lowest only rises once a pick has broken all of them: on the 54 set
-there are six attacks of size 7 after the first pick, and it takes three
-more picks to clear them. From pick 5 on there is a single weakest
-attack, so the lowest index equals the number of meters at it.
+first pick is the bus 7 injection, which takes the lowest index from 4
+to 7; eight picks reach 18, and seven of the eight are bus injections,
+since an injection row ties a bus angle to all its neighbours. On the 34
+P meters with the zero injection already protected, eight more picks
+take the lowest from 5 to 14. These are MILP values; past the first pick
+they are above what the brute force can check. Removing every attack
+needs 13 protected rows of full rank; the script stops at eight because
+each later step takes about ten minutes. On the 54 set, trying every
+meter at the first two steps gives the same score as the greedy pick.
+The script also lists the distinct attacks at the lowest index
+(gridbad.security.weakest_attacks). The lowest only rises once a pick
+has broken all of them: on the 54 set there are six attacks of size 7
+after the first pick, and it takes three more picks to clear them. From
+pick 5 on there is a single weakest attack, so the lowest index equals
+the number of meters at it.
 
 ## Limits and next steps
 

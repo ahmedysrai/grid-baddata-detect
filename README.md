@@ -22,46 +22,49 @@ thresholds set to 5% false alarms on a separate set of clean draws
 `python experiments/stealthy_attack.py` shifts the estimated angle of bus
 14 through 10 meters without either test noticing, and compares that with
 the linear a = Hc version and a random error of the same size
-(figures/stealthy_attack.png, about 6 minutes).
+(figures/stealthy_attack.png, about 5 minutes).
 
 `python experiments/pmu_check.py` adds one PMU voltage angle, out of the
 attacker's reach, and shows it catches that attack only when it sits on
-bus 14 itself (figures/pmu_check.png, about 8 minutes).
+bus 14 itself (figures/pmu_check.png, about 7 minutes).
 
 `python experiments/pmu_placement.py` finds how few protected PMUs leave
 no state an attacker can move, to first order, through the SCADA meters
-alone. With branch currents it takes four, for example on buses 2, 6, 7
-and 9, or three (buses 2, 6 and 9, the set Xu and Abur give for this case)
-once the estimator knows that bus 7 has zero injection
-(figures/pmu_placement.png, about 10 seconds).
-`python experiments/placement_load.py` repeats the count with all loads
-and generation scaled from 0.5 to 2 times the base case and gets the same
+alone. It is a rank test on the Jacobian at the power flow state, not an
+attack run through the estimator. With branch currents it takes four,
+for example on buses 2, 6, 7 and 9, or three (buses 2, 6 and 9, the set
+Xu and Abur give for this case) once the estimator knows that bus 7 has
+zero injection (figures/pmu_placement.png, about 10 seconds). `python
+experiments/placement_load.py` repeats the count with all loads and
+generation scaled from 0.5 to 2 times the base case and gets the same
 placements every time (figures/placement_load.png, about 10 seconds).
 `python experiments/placement_n1.py` takes each line or transformer out
 in turn. {2, 6, 9} loses a bus in 8 of the 19 outages that keep the
 network connected, and it takes seven PMUs to cover all of them
-(figures/placement_n1.png, about 1 minute).
-`python experiments/placement_pmu_loss.py` keeps the branches and drops one
-PMU instead. Losing any one of {2, 6, 9} opens three to five buses;
-seven PMUs with the bus 7 zero injection (nine without) still pin every
-state after any single loss, and those four seven-PMU sets also cover
-every branch outage (figures/placement_pmu_loss.png, about 45 seconds).
+(figures/placement_n1.png, about 1 minute). `python
+experiments/placement_pmu_loss.py` keeps the branches and drops one PMU
+instead. Losing any one of {2, 6, 9} opens three to five buses; seven
+PMUs with the bus 7 zero injection (nine without) still pin every state
+after any single loss, and those four seven-PMU sets also cover every
+branch outage (figures/placement_pmu_loss.png, about 45 seconds).
 
 `python experiments/zero_injection_attack.py` runs the one attack those
 three PMUs leave open, on the angle and |V| of bus 8, through the
 estimator with and without the bus 7 zero injection. Without it the tests
 fire no more often than on clean data; with it both catch every draw from
-a 1 degree or 0.02 pu shift (figures/zero_injection_attack.png, about 7
+a 1 degree or 0.02 pu shift (figures/zero_injection_attack.png, about 5
 minutes). These three set their thresholds on clean draws of their own
 setup and print each rate with a 95% interval.
 
 `python experiments/security_index.py` counts, for every meter, the
 fewest meters a stealthy attack on it has to write (the security index of
-Sandberg, Teixeira and Johansson), on the DC model. In the 54-meter set
-they used for this case it is 4 at the bus 7-8 transformer and 7 for most
-meters; on the 34 P meters here it is 3 and 5, and protecting the bus 7
-zero injection raises the lowest to 5 (figures/security_index.png, about
-20 seconds).
+Sandberg, Teixeira and Johansson), on the DC model, as a mixed integer
+program checked against a brute force over every set of up to 4 meters.
+On the 54-meter set from their paper the program gives 4 at the bus 7-8
+transformer and 7 for most meters (the brute force confirms the 4s and
+that the rest are at least 5); on the 34 P meters here it is 3 and 5,
+both confirmed, and protecting the bus 7 zero injection raises the
+lowest to 5 (figures/security_index.png, about a minute).
 
 `python experiments/protection.py` turns that around: it protects one
 meter at a time, each time the one that raises the lowest index most. On

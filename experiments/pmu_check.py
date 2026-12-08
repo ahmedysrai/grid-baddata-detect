@@ -15,7 +15,7 @@ points of J(x) and the largest normalised residual over --calib clean
 draws from a separate noise stream. Failed estimates count as flagged, as
 in stealthy_attack.py. Prints the fraction of --trials noise draws flagged
 by each test with its 95% Wilson interval and writes figures/pmu_check.png
-(bars are the same intervals). About 8 minutes with the defaults.
+(bars are the same intervals). About 7 minutes with the defaults.
 """
 
 import argparse

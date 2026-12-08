@@ -18,7 +18,7 @@ printed next to them. If the estimator fails to converge on attacked data,
 that counts as flagged by both tests, since the operator sees the failure.
 Prints one draw in detail, then the fraction of --trials noise draws
 flagged by each test with its 95% Wilson interval, and writes
-figures/stealthy_attack.png (bars are the same intervals). About 6 minutes
+figures/stealthy_attack.png (bars are the same intervals). About 5 minutes
 with the defaults.
 """
 
