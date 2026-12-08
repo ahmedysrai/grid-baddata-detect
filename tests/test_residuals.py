@@ -97,10 +97,11 @@ def test_lnr_removes_the_bad_measurement_like_pandapower(case14_pf, rng):
 @pytest.mark.parametrize(
     "targets",
     [
-        # far apart: |V| at bus 13 and Q flow on line 2 (buses 1-2)
+        # far apart: |V| at bus 14 and Q flow on line 2-3 (indices 13 and 2)
         [("v", "bus", 13), ("q", "line", 2)],
-        # conforming: P flow on line 3 (from bus 1) and the bus 1 P injection,
-        # the pattern one extra MW leaving bus 1 on that line would give
+        # conforming: P flow on line 2-4 at bus 2 and the bus 2 P injection
+        # (indices 3 and 1), the pattern one extra MW leaving bus 2 on that
+        # line would give
         [("p", "line", 3), ("p", "bus", 1)],
     ],
 )
