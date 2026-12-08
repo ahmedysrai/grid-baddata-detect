@@ -17,6 +17,8 @@ Rows the attacker cannot write (zero injection rows, protected PMUs) are
 added as H_p c = 0.
 """
 
+from itertools import combinations
+
 import numpy as np
 from pandapower.pypower.makeBdc import makeBdc
 from scipy.linalg import null_space
@@ -123,6 +125,44 @@ def security_indices(H, protected=(), big_m=1e3):
         [security_index(H, k, protected, big_m)[0] for k in range(len(H))],
         dtype=float,
     )
+
+
+def brute_force_indices(H, max_size, protected=(), tol=TOUCH_TOL):
+    """alpha_k by trying every set of up to max_size meters, as a check on
+    the MILP.
+
+    For each set S of unprotected rows, any c in the null space of the
+    other rows writes only meters in S, so every meter of S that such a c
+    moves has alpha_k <= |S|. Going up in |S| gives the exact alpha_k when
+    it is at most max_size, and max_size + 1 (meaning "more than
+    max_size") otherwise. Protected rows get inf. There is no big-M here,
+    so wherever this is exact it shows whether the MILP's bound was too
+    tight. C(m, max_size) null spaces: max_size 4 on the 54-meter case14
+    set is about 340 000.
+    """
+    Hs = _scaled(np.asarray(H, dtype=float))
+    m = len(Hs)
+    protected = set(protected)
+    free = [i for i in range(m) if i not in protected]
+    out = np.full(m, max_size + 1.0)
+    out[list(protected)] = np.inf
+    todo = set(free)
+    for size in range(1, max_size + 1):
+        for S in combinations(free, size):
+            if todo.isdisjoint(S):
+                continue
+            rest = np.delete(Hs, S, axis=0)
+            N = null_space(rest, rcond=1e-9)
+            if N.size == 0:
+                continue
+            moved = np.abs(Hs[list(S)] @ N).max(axis=1) > tol
+            for k in np.asarray(S)[moved]:
+                if k in todo:
+                    out[k] = size
+                    todo.discard(k)
+        if not todo:
+            break
+    return out
 
 
 def weakest(alphas):

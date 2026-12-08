@@ -6,6 +6,7 @@ import pytest
 from scipy.linalg import null_space
 
 from gridbad.security import (
+    brute_force_indices,
     dc_jacobian,
     greedy_protection,
     security_index,
@@ -24,6 +25,23 @@ SANDBERG_4BUS = np.array(
 
 def test_matches_sandberg_table_1():
     np.testing.assert_array_equal(security_indices(SANDBERG_4BUS), [2, 3, 3, 1, 2])
+
+
+def test_brute_force_matches_sandberg_and_caps():
+    np.testing.assert_array_equal(
+        brute_force_indices(SANDBERG_4BUS, 3), [2, 3, 3, 1, 2]
+    )
+    # max_size 1 only finds the critical P24; the rest read "more than 1"
+    np.testing.assert_array_equal(
+        brute_force_indices(SANDBERG_4BUS, 1), [2, 2, 2, 1, 2]
+    )
+    out = brute_force_indices(SANDBERG_4BUS, 3, protected=[4])
+    np.testing.assert_array_equal(out, [3, 3, 3, 1, np.inf])
+
+
+def test_brute_force_finds_what_a_small_big_m_misses():
+    H = np.array([[1, -1], [0, 1], [1, -(1 - 1e-5)], [1, -(1 - 1e-5)]])
+    assert brute_force_indices(H, 3)[0] == 2
 
 
 def test_attack_is_in_range_of_h_and_hits_meter_k():
