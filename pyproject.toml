@@ -10,7 +10,7 @@ dependencies = ["networkx>=3.0", "numpy>=1.24", "pandapower>=3.5", "pandas>=2.0"
 dev = ["matplotlib>=3.7", "pytest", "ruff"]
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.ruff]
