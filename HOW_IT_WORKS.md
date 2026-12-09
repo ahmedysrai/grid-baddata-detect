@@ -163,6 +163,9 @@ python experiments/security_index.py          # about 1 min
 python experiments/protection.py              # about 20 min
 ```
 
+CI (.github/workflows/ci.yml) runs ruff and the tests on Python 3.10 and
+3.13 on every push. The experiments are not run in CI.
+
 Each script prints the tables quoted in NOTES.md and writes its figure to
 figures/. Each has a fixed default seed, which --seed changes.
 
