@@ -4,7 +4,7 @@ Bad data and false data injection detection for power system state
 estimation, on the IEEE 14-bus test case.
 
 The project is simulation based: measurements come from a pandapower power
-flow on the 14-bus case with Gaussian noise added. So far it runs
+flow on the 14-bus case with Gaussian noise added. It runs
 pandapower's WLS estimator on that measurement set and applies two bad
 data tests: the chi-square test on J(x) and the largest normalised
 residual test. To see both react to one gross error:

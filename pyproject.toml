@@ -1,6 +1,6 @@
 [project]
 name = "gridbad"
-version = "0.0.1"
+version = "1.0.0"
 description = "Bad data and false data injection detection in power system state estimation"
 requires-python = ">=3.10"
 license = "MIT"
