@@ -73,6 +73,13 @@ picks reach 18, nearly all of them bus injections. It also prints how
 many distinct attacks sit at the lowest index, which is why some picks
 do not raise it (figures/protection.png, about 20 minutes).
 
+`python experiments/conforming_pair.py` puts two bad meters on pairs
+whose residuals are strongly correlated. With |V| and branch flows only
+(54 meters), LNR finds every single error but one, and with two errors it
+usually removes one and leaves the other in, with the estimate up to
+2 deg off and both tests passing. On the full set the same pairs are
+mostly cleared (about 30 seconds).
+
 HOW_IT_WORKS.md explains the method, what the simulation assumes and
 where that flatters the results. NOTES.md has the dated log behind every
 number.

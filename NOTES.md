@@ -838,3 +838,47 @@ Also from the read: pyproject asked for setuptools 68, but the
 `license = "MIT"` string form needs 77 (a build with 70 stops on
 project.license). And two test comments named buses by 0-based index.
 81 tests.
+
+## 2026-12-11
+
+The 12-02 two-error check was on the full set and left the thinner case
+open. Thin set here: |V| at every bus and P, Q at one end of every
+branch, no bus injections, 54 meters for 27 states, one critical (P on
+transformer 7-8). residual_correlation gives
+rho_ij = Omega_ij / sqrt(Omega_ii Omega_jj); the top non-critical pairs:
+
+| a | b | rho thin | rho full |
+|---|---|---|---|
+| Q trafo 7-8 | \|V\| bus 8 | +1.0000 | +0.233 |
+| P trafo 4-7 | P trafo 7-9 | +0.9987 | +0.054 |
+| P line 1-2 | P line 1-5 | -0.9831 | -0.109 |
+| P line 9-10 | P line 10-11 | +0.9471 | -0.031 |
+| P line 6-11 | P line 10-11 | -0.9371 | -0.052 |
+
+experiments/conforming_pair.py, 20 sd errors, no noise. Four cases per
+pair: a alone, b alone, both with residuals adding, both cancelling.
+Thin set: every single error is found except |V| bus 8, where the pair
+has rho = 1, both r_N are equal and argmax picks the Q flow; the
+estimate keeps 0.080 pu at bus 8. Both errors together: 8 of 10 cases
+remove one bad meter and stop, final error 0.6 to 1.1 deg (or 0.08 pu
+at bus 8). The line 6-11 / 10-11 pair with residuals adding removes
+both. With residuals cancelling on that pair, LNR removes |V| bus 11
+and leaves both bad ones in, 2.0 deg off. J passes the 95% chi-square
+test on every final estimate, so neither test says anything is left.
+
+Why one stays in: after the first removal the other meter is close to
+critical. Checked by dropping each one in turn: S_ii of the one kept
+goes from 0.08-0.74 to between 0.0002 (trafo 7-9) and 0.027 (line
+9-10), so most of its error goes into the state.
+
+Full set, same pairs: 18 of 20 cases clean. The two misses are both
+"cancelling": +20 MW into bus 7 on trafo 4-7 and -20 MW on trafo 7-9
+agrees with the bus 7 P injection meter (Kirchhoff's law holds at bus
+7), so LNR takes out P at buses 7, 4 and 9 and one of the two
+transformer flows, and leaves the other in, 1.1 deg off; line 6-11 / 10-11 removes four good meters (P bus 11, 10,
+6, |V| bus 11) and keeps both bad ones, 2.0 deg off. rho there is only
+0.05, so low pairwise correlation does not rule out this kind of miss.
+
+With noise (seeds 0, 1, 2) the script counts 11, 11 and 15 misses out of
+40 against 11 without noise. 2 tests for residual_correlation, one seen
+failing on a deliberate break. 83 tests.

@@ -149,7 +149,7 @@ outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 81 tests, about 90 s
+pytest                                        # 83 tests, about 2 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/stealthy_attack.py         # about 5 min
@@ -161,6 +161,7 @@ python experiments/placement_pmu_loss.py      # about 45 s
 python experiments/zero_injection_attack.py   # about 5 min
 python experiments/security_index.py          # about 1 min
 python experiments/protection.py              # about 20 min
+python experiments/conforming_pair.py         # about 30 s
 ```
 
 CI (.github/workflows/ci.yml) runs ruff and the tests on Python 3.10 and
@@ -291,6 +292,25 @@ after the first pick, and it takes three more picks to clear them. From
 pick 5 on there is a single weakest attack, so the lowest index equals
 the number of meters at it.
 
+Two bad meters on a thinner set (conforming_pair.py, no noise, 20 sd
+errors). With |V| and branch flows only, 54 meters, several pairs have a
+residual correlation $|\rho_{ij}|$ above 0.93 (`residual_correlation` in
+gridbad.residuals). Q on transformer 7-8 and |V| at bus 8 have
+$\rho = 1$, a critical pair: an error on |V| bus 8 alone gives both the same
+normalised residual, LNR removes the Q flow instead, and the estimate
+keeps a 0.08 pu error at bus 8. For the four next pairs a single error
+is found every time. With errors on both, over all five pairs, LNR
+removes one and stops in 8 of 10 cases: the other is left close to
+critical ($S_{ii}$ between 0.0002 and 0.03 on three pairs checked) and
+stays in, and the estimate is 0.6 to 1.1 deg off (0.08 pu at bus 8) with
+the chi-square and LNR tests both passing. One case clears both, and one
+removes a good meter and keeps both bad ones, 2.0 deg off. On the full
+set of 82 the same pairs have $|\rho|$ below 0.24 and LNR clears both in
+most cases, but errors that match each other through Kirchhoff's law at
+a bus (+20 MW into bus 7 on one transformer, +20 MW out on the other)
+still make it remove three good injection meters and leave one bad one
+in. A small $|\rho|$ does not rule that out.
+
 ## Limits and next steps
 
 - The SCADA power noise level needs a source before the detection rates mean
@@ -304,6 +324,9 @@ the number of meters at it.
   pandapower does not have. With them the {2, 6, 9} result could be run as
   an AC attack instead of a rank test.
 - lnr_identify does not take the zero injection option yet.
+- lnr_identify removes one meter at a time, so two errors on a highly
+  correlated pair can leave one in (see conforming_pair.py). A combined
+  test over pairs, or hypothesis testing identification, is not tried.
 - placement.py takes bus numbers as rows of pandapower's internal ppc
   tables, so it needs net.bus indexed 0..N-1 in ppc order. It raises
   ValueError for any other net rather than guess a mapping.
