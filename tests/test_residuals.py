@@ -10,6 +10,7 @@ from gridbad.measurements import add_noise, full_measurement_set, load_measureme
 from gridbad.residuals import (
     lnr_identify,
     normalised_residuals,
+    residual_correlation,
     sensitivity_diagonal,
     sidak_lnr_threshold,
 )
@@ -124,3 +125,31 @@ def test_sidak_threshold_matches_independent_false_alarm_rate():
     p_one = 2 * norm.sf(t)
     assert 1 - (1 - p_one) ** 82 == pytest.approx(0.05)
     assert 3.3 < t < 3.5
+
+
+def flows_and_voltages(meas):
+    """|V| everywhere and branch flows, no bus injections: 54 meters."""
+    return meas[(meas.element_type != "bus") | (meas.meas_type == "v")]
+
+
+def test_residual_correlation_full_set(case14_pf, rng):
+    res = run(add_noise(full_measurement_set(case14_pf), rng))
+    rho = residual_correlation(res)
+    assert np.allclose(rho, rho.T)
+    assert np.allclose(np.diag(rho), 1.0)
+    assert np.nanmax(np.abs(rho - np.eye(res.n_meas))) < 1.0
+
+
+def test_critical_pair_has_correlation_one(case14_pf):
+    # Without injections, the bus 8 condenser is reached only through
+    # transformer 7-8: its Q flow and |V| at bus 8 (index 7) back each
+    # other up and nothing else does, and the P flow on it is critical.
+    meas = flows_and_voltages(full_measurement_set(case14_pf))
+    res = run(meas)
+    rho = residual_correlation(res)
+    labels = list(res.meas_index)
+    q = labels.index(row(meas, "q", "trafo", 3))
+    v = labels.index(row(meas, "v", "bus", 7))
+    p = labels.index(row(meas, "p", "trafo", 3))
+    assert abs(rho[q, v]) == pytest.approx(1.0, abs=1e-6)
+    assert np.isnan(rho[p]).all()

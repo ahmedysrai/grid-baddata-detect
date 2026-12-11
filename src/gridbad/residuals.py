@@ -47,6 +47,24 @@ def normalised_residuals(res):
     return rn
 
 
+def residual_correlation(res):
+    """Correlation of the residuals, Omega_ij / sqrt(Omega_ii Omega_jj).
+
+    Omega = R - H G^-1 H^T is the residual covariance. When |rho_ij| is
+    close to 1 an error on i and an error on j move the residuals in
+    almost the same direction, so the normalised residuals cannot tell
+    them apart well. |rho_ij| = 1 is a critical pair: either one alone
+    is redundant, but once one is removed the other is critical. Rows
+    and columns of critical measurements are NaN.
+    """
+    w = 1.0 / res.std**2
+    G = res.H.T @ (w[:, None] * res.H)
+    omega = np.diag(res.std**2) - res.H @ np.linalg.solve(G, res.H.T)
+    d = np.sqrt(np.clip(np.diag(omega), 0.0, None))
+    d[sensitivity_diagonal(res) <= CRITICAL_TOL] = np.nan
+    return omega / np.outer(d, d)
+
+
 def sidak_lnr_threshold(n_meas, alpha=0.05):
     """LNR threshold giving overall false alarm rate `alpha` over `n_meas`.
 
