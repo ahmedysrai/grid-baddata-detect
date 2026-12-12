@@ -8,6 +8,8 @@ from scipy.stats import norm
 
 from gridbad.measurements import add_noise, full_measurement_set, load_measurements
 from gridbad.residuals import (
+    estimated_errors,
+    hti_identify,
     lnr_identify,
     normalised_residuals,
     residual_correlation,
@@ -153,3 +155,65 @@ def test_critical_pair_has_correlation_one(case14_pf):
     p = labels.index(row(meas, "p", "trafo", 3))
     assert abs(rho[q, v]) == pytest.approx(1.0, abs=1e-6)
     assert np.isnan(rho[p]).all()
+
+
+def test_estimated_error_of_one_suspect_is_closed_form(case14_pf, rng):
+    # With one suspect, e_hat = r_i / S_ii with sd s_i / sqrt(S_ii), so the
+    # test ratio is the normalised residual.
+    res = run(add_noise(full_measurement_set(case14_pf), rng))
+    s_ii = sensitivity_diagonal(res)
+    i = 20
+    e_hat, sigma = estimated_errors(res, [i])
+    assert e_hat[0] == pytest.approx(res.residual[i] / s_ii[i])
+    assert sigma[0] == pytest.approx(res.std[i] / np.sqrt(s_ii[i]))
+    rn = normalised_residuals(res)
+    assert abs(e_hat[0]) / sigma[0] == pytest.approx(rn[i])
+
+
+def test_estimated_errors_recover_a_correlated_pair(case14_pf):
+    # P flows on lines 1-2 and 1-5 have rho about -0.98 on the thin set.
+    # Their residuals look alike, but solving S_ss e = r_s still splits
+    # the two errors; only the uncertainty of the split is large.
+    meas = flows_and_voltages(full_measurement_set(case14_pf))
+    a, b = row(meas, "p", "line", 0), row(meas, "p", "line", 1)
+    meas.loc[a, "value"] += 20 * meas.loc[a, "std_dev"]
+    meas.loc[b, "value"] -= 20 * meas.loc[b, "std_dev"]
+    res = run(meas)
+    labels = list(res.meas_index)
+    pos = [labels.index(a), labels.index(b)]
+    e_hat, sigma = estimated_errors(res, pos)
+    assert e_hat / res.std[pos] == pytest.approx([20, -20], rel=0.1)
+    assert np.all(sigma > 5 * res.std[pos])
+
+
+def test_hti_clears_a_pair_lnr_leaves_in(case14_pf):
+    # +20 sd on P trafo 4-7 at bus 4 and -20 sd on P trafo 7-9 at bus 7:
+    # both say 20 MW more flows into bus 7. LNR blames the injections at
+    # buses 4, 7 and 9 and keeps one bad flow; HTI finds the two flows.
+    meas = full_measurement_set(case14_pf)
+    a, b = row(meas, "p", "trafo", 0), row(meas, "p", "trafo", 4)
+    meas.loc[a, "value"] += 20 * meas.loc[a, "std_dev"]
+    meas.loc[b, "value"] -= 20 * meas.loc[b, "std_dev"]
+    lnr_removed, _ = lnr_identify(copy.deepcopy(CASE14), meas)
+    assert not {a, b} <= set(lnr_removed)
+    removed, res = hti_identify(copy.deepcopy(CASE14), meas)
+    assert sorted(removed) == sorted([a, b])
+    assert np.nanmax(normalised_residuals(res)) <= 3.0
+
+
+def test_hti_skips_the_second_meter_of_a_critical_pair(case14_pf):
+    # Error on |V| bus 8 of the thin set: Q trafo 7-8 has the same
+    # normalised residual and both together make S_ss singular. HTI keeps
+    # one as a suspect instead of failing; which one cannot be told apart.
+    meas = flows_and_voltages(full_measurement_set(case14_pf))
+    v = row(meas, "v", "bus", 7)
+    meas.loc[v, "value"] += 20 * meas.loc[v, "std_dev"]
+    removed, _ = hti_identify(copy.deepcopy(CASE14), meas)
+    assert len(removed) == 1
+    assert removed[0] in {v, row(meas, "q", "trafo", 3)}
+
+
+def test_hti_removes_nothing_from_clean_data(case14_pf, rng):
+    meas = add_noise(full_measurement_set(case14_pf), rng)
+    removed, _ = hti_identify(copy.deepcopy(CASE14), meas)
+    assert removed == []

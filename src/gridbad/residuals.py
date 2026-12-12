@@ -104,3 +104,79 @@ def lnr_identify(net, meas, threshold=3.0, max_removals=10):
         removed.append(label)
         current = current.drop(label)
     raise RuntimeError(f"still above {threshold} after {max_removals} removals")
+
+
+def estimated_errors(res, suspects):
+    """Estimated errors on a suspect set and their std devs with no bad data.
+
+    Split the meters into suspects s and the rest t. In the linear model
+    r_s = S_ss e_s + S_st e_t, where e is the whole error, noise included.
+    If only noise sits on t, the estimate
+
+        e_hat_s = S_ss^-1 r_s
+
+    is unbiased for e_s, and e_hat_s - e_s = S_ss^-1 S_st e_t has
+    covariance S_ss^-1 R_s - R_s (from Omega_ss = S_ss R_s). With no bad
+    data e_i is noise of variance s_i^2 on top of that, so e_hat_i has
+    variance (S_ss^-1 R_s)_ii and e_hat_i divided by its std dev is
+    N(0, 1). For one suspect the ratio is the normalised residual.
+    `suspects` are positions in z's order. Returns (e_hat, sd), both in
+    the units of z. Raises LinAlgError if S_ss is singular, which happens
+    when the suspects hold a critical pair or more meters than the
+    redundancy allows.
+    """
+    s = np.asarray(suspects)
+    w = 1.0 / res.std**2
+    G = res.H.T @ (w[:, None] * res.H)
+    Hs = res.H[s]
+    S_ss = np.eye(len(s)) - Hs @ np.linalg.solve(G, Hs.T) * w[s]
+    if np.linalg.cond(S_ss) > 1.0 / CRITICAL_TOL:
+        raise np.linalg.LinAlgError("S_ss is singular for this suspect set")
+    e_hat = np.linalg.solve(S_ss, res.residual[s])
+    var = np.diag(np.linalg.solve(S_ss, np.diag(res.std[s] ** 2)))
+    return e_hat, np.sqrt(var)
+
+
+def hti_identify(net, meas, suspect_threshold=2.0, threshold=3.0):
+    """Hypothesis testing identification with a fixed significance level.
+
+    After Van Cutsem, Ribbens-Pavella and Mili (IEEE Trans. PAS, 1984).
+    The suspects are the meters with r_N above `suspect_threshold`, taken
+    in order of r_N and skipping any that would make S_ss singular (the
+    second meter of a critical pair, for one). Their errors are estimated
+    together with `estimated_errors`; the suspect with the smallest
+    |e_hat_i| / sd_i is cleared if that ratio is below `threshold`,
+    and the rest are estimated again, until every one left is above it.
+    Those are removed in one step. The paper also gives a version that
+    fixes the miss probability for a given error size; that one is not
+    done here.
+
+    Unlike `lnr_identify`, the errors are estimated jointly, so an error
+    on one meter of a correlated pair does not hide one on the other.
+    Returns the removed labels and the estimate without them; `net` gets
+    the remaining measurements loaded.
+    """
+    load_measurements(net, meas)
+    res = estimate(net)
+    rn = np.nan_to_num(normalised_residuals(res), nan=0.0)
+    s = []
+    for i in np.argsort(-rn, kind="stable"):
+        if rn[i] <= suspect_threshold:
+            break
+        try:
+            estimated_errors(res, s + [i])
+        except np.linalg.LinAlgError:
+            continue
+        s.append(i)
+    while s:
+        e_hat, sigma = estimated_errors(res, s)
+        t = np.abs(e_hat) / sigma
+        j = np.argmin(t)
+        if t[j] > threshold:
+            break
+        del s[j]
+    removed = list(res.meas_index[s])
+    if removed:
+        load_measurements(net, meas.drop(removed))
+        res = estimate(net)
+    return removed, res
