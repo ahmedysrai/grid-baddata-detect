@@ -41,13 +41,20 @@ solver rather than writing one means the estimator is one many people
 already use and check; a test checks that the noise-free estimate gives back the
 power flow state (to 1e-8 pu; it actually comes out near 1e-11).
 
-Two bad data tests, both standard:
+Bad data tests and identification, all standard:
 
 - Chi-square: flag when J exceeds the 95% point of $\chi^2_{55}$ (73.3).
 - Largest normalised residual (LNR): with $S = I - H G^{-1} H^T R^{-1}$
   and $G = H^T R^{-1} H$, the normalised residual is
   $r_i / (\sigma_i \sqrt{S_{ii}})$. Flag when the largest exceeds a
   threshold, and remove that meter and re-estimate to identify it.
+- Hypothesis testing identification (HTI, Van Cutsem, Ribbens-Pavella
+  and Mili, IEEE Trans. PAS, 1984): take the meters with $r_N > 2$ as
+  suspects $s$ and estimate their errors together,
+  $\hat e_s = S_{ss}^{-1} r_s$. With no bad data $\hat e_i$ has
+  variance $(S_{ss}^{-1} R_s)_{ii}$; clear the suspect whose ratio to
+  that is lowest while it is below 3, re-estimate the rest, and remove
+  what is left.
 
 LNR is there because J is a single number for all 82 meters and dilutes
 an error on a meter the estimate absorbs. The bus 4 P injection has the
@@ -149,7 +156,7 @@ outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 83 tests, about 2 min
+pytest                                        # 88 tests, about 2 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/stealthy_attack.py         # about 5 min
@@ -306,10 +313,28 @@ stays in, and the estimate is 0.6 to 1.1 deg off (0.08 pu at bus 8) with
 the chi-square and LNR tests both passing. One case clears both, and one
 removes a good meter and keeps both bad ones, 2.0 deg off. On the full
 set of 82 the same pairs have $|\rho|$ below 0.24 and LNR clears both in
-most cases, but errors that match each other through Kirchhoff's law at
-a bus (+20 MW into bus 7 on one transformer, +20 MW out on the other)
-still make it remove three good injection meters and leave one bad one
-in. A small $|\rho|$ does not rule that out.
+most cases, but two flow errors that both push 20 MW into the same bus
+(bus 7 through transformers 4-7 and 7-9, or bus 11 through lines 6-11
+and 10-11) still make it remove three or four good injection meters
+around that bus and leave one or both bad ones in. A small $|\rho|$ does
+not rule that out.
+
+The same cases with hypothesis testing identification (`hti_identify`,
+see Methods) in place of LNR. Without noise it clears both of those full-set
+cases, 20 of 20, and does exactly what LNR does on the thin set, 10 of
+20. Its joint estimate of the two errors on a thin-set pair is close
+(18.9 and 22.2 sd for the 4-7 / 7-9 pair, 20 sd put in), but at
+$|\rho| = 0.999$ the spread of that estimate is so wide that the test
+ratios are 0.7 and 0.4, and at 0.98 and 0.95 one of the two is still
+below 3. Telling such a pair apart needs a bigger error or another
+meter, not a different test. With noise (seeds 0, 1, 2) HTI does worse
+than LNR on the full set, 50 of 60 clean against 55 of 60. Most of its
+misses are at bus 8, which hangs off transformer 7-8 alone: an error on
+the P flow there puts the flow, the bus 8 injection and the bus 7
+injection in the suspect set, the three estimates are strongly coupled,
+and clearing the one with the lowest ratio first clears the bad one.
+A suspect threshold of 3 instead of 2 gives 54 of 60 (it clears the
+seed 2 misses, not the seed 0 ones), too few runs to pick it over 2.
 
 ## Limits and next steps
 
@@ -325,8 +350,11 @@ in. A small $|\rho|$ does not rule that out.
   an AC attack instead of a rank test.
 - lnr_identify does not take the zero injection option yet.
 - lnr_identify removes one meter at a time, so two errors on a highly
-  correlated pair can leave one in (see conforming_pair.py). A combined
-  test over pairs, or hypothesis testing identification, is not tried.
+  correlated pair can leave one in (see conforming_pair.py).
+  hti_identify, which estimates them jointly, fixes the full-set
+  misses without noise but not the thin-set ones, and its backward
+  elimination can clear the wrong meter when three suspects are tightly
+  coupled. The fixed miss probability version of HTI is not tried.
 - placement.py takes bus numbers as rows of pandapower's internal ppc
   tables, so it needs net.bus indexed 0..N-1 in ppc order. It raises
   ValueError for any other net rather than guess a mapping.

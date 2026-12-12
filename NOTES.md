@@ -882,3 +882,64 @@ transformer flows, and leaves the other in, 1.1 deg off; line 6-11 / 10-11 remov
 With noise (seeds 0, 1, 2) the script counts 11, 11 and 15 misses out of
 40 against 11 without noise. 2 tests for residual_correlation, one seen
 failing on a deliberate break. 83 tests.
+
+## 2026-12-12
+
+Hypothesis testing identification as a second way to name bad meters,
+for the pairs LNR got wrong on 12-11. residuals.estimated_errors solves
+S_ss e = r_s on a suspect set; hti_identify takes r_N > 2 as suspects in
+r_N order (skipping any that make S_ss singular), then clears the
+suspect with the lowest |e_hat| / sd while it is under 3.
+
+First version tested e_hat against the spread of e_hat - e
+(S_ss^-1 R_s - R_s). On 200 clean full-set draws it flagged 0.975 of
+them: e includes the meter's own noise, so with no bad data e_hat has
+variance (S_ss^-1 R_s)_ii, not the difference. With that, one suspect
+gives back r_N exactly (test checks it), and clean false alarms are
+0.215, the same as LNR at 3 on the same draws. Second slip: removing
+every suspect under 3 in one pass threw out the real ones when the set
+was large; clearing one at a time fixed it.
+
+conforming_pair.py now runs both on the same cases (20 sd, no noise):
+
+| set | LNR clean | HTI clean |
+|---|---|---|
+| thin, 54 | 10 of 20 | 10 of 20 |
+| full, 82 | 18 of 20 | 20 of 20 |
+
+On the thin set HTI removes exactly what LNR removes in every case. The
+joint estimate is right but too uncertain to pass the test:
+
+| pair | rho | e_hat / sd (20, 20 put in) | ratio |
+|---|---|---|---|
+| P trafo 4-7, 7-9 | +0.9987 | 18.9, 22.2 | 0.72, 0.44 |
+| P line 1-2, 1-5 | -0.9831 | 20.8, -19.8 | 0.85, 2.95 |
+| P line 9-10, 10-11 | +0.9471 | 20.0, 20.1 | 1.37, 3.16 |
+| P line 6-11, 10-11 | -0.9371 | 20.2, -19.8 | 3.74, 3.58 |
+
+The last one is cleared by both. |V| bus 8 with Q trafo 7-8 (rho = 1)
+can't be split by anything that works on residuals; HTI keeps only one
+of the two as a suspect.
+
+Full set: HTI clears both cancelling cases LNR missed. Correction to
+12-11: those are not Kirchhoff-consistent. P trafo 4-7 is metered at bus
+4 and P trafo 7-9 at bus 7 (hv side), so +20 on the first and -20 on the
+second both put 20 MW more into bus 7, 40 MW against the zero injection
+there. Same at bus 11 for lines 6-11 and 10-11. LNR removes the
+injections around that bus instead of the two flows.
+
+With noise, seeds 0, 1, 2, full set: LNR 18, 19, 18 of 20; HTI 16, 18,
+16. 8 of HTI's 10 misses are at bus 8 (P trafo 7-8 is its only branch):
+the flow, P bus 8 and P bus 7 all become suspects, their estimates are
+coupled, and the bad flow has the lowest ratio and is cleared first; P
+bus 7 and 8 are removed and the flow becomes critical. Thin set with
+noise: identical counts (3 of 12, 5 of 15, 0 of 13). In the other 8, 5
+and 7 cases the first WLS run on the bad data did not converge, for
+both methods. The script printed that as "no estimate under the
+threshold", which reads like LNR hitting its removal limit; it now
+prints the error. Suspect threshold 2.5: 16, 18, 17. 3.0:
+16, 18, 20. Kept at 2.
+
+5 new tests (closed form for one suspect, joint estimate on the 1-2 /
+1-5 pair, the bus 7 pair, the critical pair, clean data); swapping
+argmin for argmax in the elimination fails two. 88 tests.

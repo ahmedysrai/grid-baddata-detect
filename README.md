@@ -78,7 +78,11 @@ whose residuals are strongly correlated. With |V| and branch flows only
 (54 meters), LNR finds every single error but one, and with two errors it
 usually removes one and leaves the other in, with the estimate up to
 2 deg off and both tests passing. On the full set the same pairs are
-mostly cleared (about 30 seconds).
+mostly cleared. The script runs hypothesis testing identification next
+to LNR on the same cases: it estimates the suspect errors jointly, which
+clears the two full-set misses without noise, but it does no better on
+the thin set and with noise it misses more than LNR at bus 8 (about 30
+seconds).
 
 HOW_IT_WORKS.md explains the method, what the simulation assumes and
 where that flatters the results. NOTES.md has the dated log behind every

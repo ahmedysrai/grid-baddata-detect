@@ -7,14 +7,17 @@ with no bus injections: 54 meters for 27 states. The script ranks the
 non-critical pairs of that set by residual correlation |rho| and takes the
 top five. For each pair it adds k sd errors (a alone, b alone, both with
 residuals that add, both with residuals that cancel) and runs the LNR
-removal loop. It prints what was removed, how far the final estimate
-is from the true state and whether J passes the 95% chi-square test, then repeats the same cases on the full set of 82.
+removal loop and hypothesis testing identification (HTI) on the same
+data. For each it prints what was removed, how far the final estimate is
+from the true state and whether J passes the 95% chi-square test, then
+repeats the same cases on the full set of 82.
 
 No noise unless --seed is given, so every miss comes from the errors.
 """
 
 import argparse
 import copy
+import itertools
 import warnings
 
 import numpy as np
@@ -24,7 +27,7 @@ import pandas as pd
 
 from gridbad.chi2 import chi2_threshold
 from gridbad.measurements import add_noise, full_measurement_set, load_measurements
-from gridbad.residuals import lnr_identify, residual_correlation
+from gridbad.residuals import hti_identify, lnr_identify, residual_correlation
 from gridbad.wls import estimate
 
 warnings.filterwarnings("ignore", category=FutureWarning)
@@ -65,12 +68,15 @@ def pair_rho(net, meas, a, b):
     return rho[idx.index(a), idx.index(b)]
 
 
-def run_case(truth, meas, errors, k):
+METHODS = {"LNR": lnr_identify, "HTI": hti_identify}
+
+
+def run_case(truth, meas, errors, k, identify):
     bad = meas.copy()
     for i, sign in errors:
         bad.loc[i, "value"] += sign * k * bad.loc[i, "std_dev"]
     net = copy.deepcopy(CASE14)
-    removed, res = lnr_identify(net, bad)
+    removed, res = identify(net, bad)
     dva = np.abs(res.va_degree - truth.res_bus.va_degree.to_numpy()).max()
     dvm = np.abs(res.vm_pu - truth.res_bus.vm_pu.to_numpy()).max()
     j_ok = res.J <= chi2_threshold(res.n_meas, res.n_states)
@@ -79,6 +85,7 @@ def run_case(truth, meas, errors, k):
 
 def report(truth, meas, pairs, k, title):
     print(f"\n{title}: m = {len(meas)}")
+    tally = {m: [0, 0] for m in METHODS}
     for a, b, _ in pairs:
         rho = pair_rho(copy.deepcopy(CASE14), meas, a, b)
         s = 1 if rho >= 0 else -1
@@ -91,22 +98,29 @@ def report(truth, meas, pairs, k, title):
             "both, adding": [(a, 1), (b, s)],
             "both, cancelling": [(a, 1), (b, -s)],
         }
-        for name, errors in cases.items():
+        for (name, errors), (method, identify) in itertools.product(
+            cases.items(), METHODS.items()
+        ):
+            name = f"{name}, {method}"
             try:
-                removed, dva, dvm, j_ok = run_case(truth, meas, errors, k)
-            except RuntimeError:
-                print(f"  {name:17s} no estimate under the threshold")
+                removed, dva, dvm, j_ok = run_case(truth, meas, errors, k, identify)
+            except RuntimeError as err:
+                print(f"  {name:22s} no result: {err}")
                 continue
+            tally[method][0] += 1
             wanted = {i for i, _ in errors}
             left = wanted - set(removed)
             extra = [label(meas, i, truth) for i in removed if i not in wanted]
             verdict = "ok" if not left and not extra else "MISS"
+            tally[method][1] += verdict == "ok"
             print(
-                f"  {name:17s} {verdict:4s} removed {len(removed)}"
+                f"  {name:22s} {verdict:4s} removed {len(removed)}"
                 f" (bad left in: {len(left)}, good removed: {len(extra)})"
                 f"  max err {dva:.3f} deg, {dvm:.4f} pu, J {'passes' if j_ok else 'flags'}"
                 + (f"  [{', '.join(extra)}]" if extra else "")
             )
+    for method, (n, ok) in tally.items():
+        print(f"{method}: {ok} of {n} cases clean")
 
 
 def main():
