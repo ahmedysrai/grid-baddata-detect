@@ -54,7 +54,12 @@ Bad data tests and identification, all standard:
   $\hat e_s = S_{ss}^{-1} r_s$. With no bad data $\hat e_i$ has
   variance $(S_{ss}^{-1} R_s)_{ii}$; clear the suspect whose ratio to
   that is lowest while it is below 3, re-estimate the rest, and remove
-  what is left.
+  what is left. A meter whose pivot $(\sigma_i / \mathrm{sd}_i)^2$ is
+  below 0.01 when it would join the suspects is left out (on stand-by).
+  The fixed miss probability version (`error_size`) gives each suspect
+  its own threshold $\nu_i = b \sigma_i / \mathrm{sd}_i - 2.33$, clipped
+  to 0..3, so an error of $b$ sd is missed 1% of the time (Mili, Van
+  Cutsem and Ribbens-Pavella, IEEE Trans. PAS, 1985, use $b = 40$).
 
 LNR is there because J is a single number for all 82 meters and dilutes
 an error on a meter the estimate absorbs. The bus 4 P injection has the
@@ -168,7 +173,7 @@ python experiments/placement_pmu_loss.py      # about 45 s
 python experiments/zero_injection_attack.py   # about 5 min
 python experiments/security_index.py          # about 1 min
 python experiments/protection.py              # about 20 min
-python experiments/conforming_pair.py         # about 30 s
+python experiments/conforming_pair.py         # about 1 min
 ```
 
 CI (.github/workflows/ci.yml) runs ruff and the tests on Python 3.10 and
@@ -327,14 +332,24 @@ cases, 20 of 20, and does exactly what LNR does on the thin set, 10 of
 $|\rho| = 0.999$ the spread of that estimate is so wide that the test
 ratios are 0.7 and 0.4, and at 0.98 and 0.95 one of the two is still
 below 3. Telling such a pair apart needs a bigger error or another
-meter, not a different test. With noise (seeds 0, 1, 2) HTI does worse
-than LNR on the full set, 50 of 60 clean against 55 of 60. Most of its
-misses are at bus 8, which hangs off transformer 7-8 alone: an error on
-the P flow there puts the flow, the bus 8 injection and the bus 7
-injection in the suspect set, the three estimates are strongly coupled,
-and clearing the one with the lowest ratio first clears the bad one.
-A suspect threshold of 3 instead of 2 gives 54 of 60 (it clears the
-seed 2 misses, not the seed 0 ones), too few runs to pick it over 2.
+meter, not a different test. With noise (seeds 0, 1, 2) on the full set
+HTI is clean in 58 of 60 cases against 55 of 60 for LNR. Before the
+stand-by check it was 50 of 60, most misses at bus 8, which hangs off
+transformer 7-8 alone: an error on a nearby P flow made the flow, the
+bus 8 injection and the bus 7 injection suspects together, their
+estimates were so loose that clearing went wrong or the last estimate
+did not converge. With the check the third of them stays out.
+
+The fixed miss probability version at $b = 40$ is clean in 60 of 60 of
+those noisy full-set cases, and 56 of 60 at $b = 20$, where the four
+misses each remove two good injections next to the right flows and leave
+nothing bad in. A lower threshold for a loosely estimated meter is what
+would let it remove both meters of a thin-set pair like 4-7 / 7-9, and
+with a stand-by tolerance of 1e-4 it does, but the second meter of that
+pair has a pivot of 2e-4, so at the default 0.01 it stays on stand-by
+and the thin-set result is the same 10 of 20. A tolerance low enough
+for the thin pairs brings back the bus 8 failures on the full set
+(NOTES 2026-12-13 has the table).
 
 ## Limits and next steps
 
@@ -352,9 +367,9 @@ seed 2 misses, not the seed 0 ones), too few runs to pick it over 2.
 - lnr_identify removes one meter at a time, so two errors on a highly
   correlated pair can leave one in (see conforming_pair.py).
   hti_identify, which estimates them jointly, fixes the full-set
-  misses without noise but not the thin-set ones, and its backward
-  elimination can clear the wrong meter when three suspects are tightly
-  coupled. The fixed miss probability version of HTI is not tried.
+  misses but not the thin-set ones. The stand-by tolerance (0.01) was
+  picked from these 20-case runs on case14 only; one value does not
+  suit both the bus 8 leaf and the closest thin-set pairs.
 - placement.py takes bus numbers as rows of pandapower's internal ppc
   tables, so it needs net.bus indexed 0..N-1 in ppc order. It raises
   ValueError for any other net rather than guess a mapping.

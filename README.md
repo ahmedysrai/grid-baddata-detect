@@ -79,10 +79,11 @@ whose residuals are strongly correlated. With |V| and branch flows only
 usually removes one and leaves the other in, with the estimate up to
 2 deg off and both tests passing. On the full set the same pairs are
 mostly cleared. The script runs hypothesis testing identification next
-to LNR on the same cases: it estimates the suspect errors jointly, which
-clears the two full-set misses without noise, but it does no better on
-the thin set and with noise it misses more than LNR at bus 8 (about 30
-seconds).
+to LNR on the same cases, at a fixed level and with a fixed miss
+probability: it estimates the suspect errors jointly, which on the full
+set with noise is clean in 58 of 60 cases (60 of 60 with the second
+version at 40 sd) against 55 for LNR, but it does no better on the thin
+set (about a minute).
 
 HOW_IT_WORKS.md explains the method, what the simulation assumes and
 where that flatters the results. NOTES.md has the dated log behind every

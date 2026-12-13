@@ -943,3 +943,85 @@ prints the error. Suspect threshold 2.5: 16, 18, 17. 3.0:
 5 new tests (closed form for one suspect, joint estimate on the 1-2 /
 1-5 pair, the bus 7 pair, the critical pair, clean data); swapping
 argmin for argmax in the elimination fails two. 88 tests.
+
+## 2026-12-13
+
+Fixed miss probability version of HTI, the other strategy in Van Cutsem
+et al. (1984). The comparison paper by Mili, Van Cutsem and
+Ribbens-Pavella (IEEE Trans. PAS, 1985) names the two strategy alpha and
+strategy beta. In beta each suspect gets its own threshold so that an
+error of a chosen size b (in its own sd) is missed with probability
+beta. With e_hat_i ~ N(b s_i, sd_i^2) that is
+
+    nu_i = b s_i / sd_i - z(1 - beta),  clipped to [0, 3]
+
+and the meter is cleared when |e_hat_i| / sd_i < nu_i. The scan I read
+of the 1985 paper has eq. (15) garbled; it gives b = 40, beta = 1%,
+N_beta = -2.32 and a cap of 3, and its table VI has nu between 0 and 3,
+which fits the form above. Their loop drops every suspect that tests
+valid at once; hti_identify still clears one at a time (12-12 showed
+one-pass removal throws out real errors).
+
+A loosely estimated suspect gets a low threshold and is removed, not
+cleared. On the thin set that does what the fixed level could not: both
+meters of P trafo 4-7 / 7-9 (rho 0.999) go when both are bad. The cost
+is that when only one of a close pair is bad the good partner goes too.
+
+First run, no other change (no noise, b = 20): thin set 6 of 18, full
+set 17 of 17, and 5 cases where the last WLS run did not converge. The
+full-set failures traced to bus 8 again: with +20 sd on P trafo 4-7 the
+suspects include P bus 7, P bus 8 and P trafo 7-8, their e_hat have sd
+about 200 s_i, so nu = 0 and all three are removed. Linearised H still
+has rank 27 without them (bus 8's angle shows up weakly in its Q flow),
+so S_ss was not singular enough for CRITICAL_TOL, but WLS stops
+converging.
+
+The 1985 paper's selection loop puts a meter on stand-by when its pivot
+is too small. Pivot here: D_i = (s_i / sd_i)^2 when i is added to the
+suspects before it, which is the S_ii it would have with them removed;
+for the second of two suspects D_j = (1 - rho^2) S_jj (checked on the
+thin-set pairs, equal to 3 digits). P trafo 7-8 above has D = 2.6e-5.
+The paper's value for the tolerance did not survive the scan.
+
+Tolerance, same cases (full set with noise is seeds 0, 1, 2 summed; HTI-b
+at b = 20 unless marked; last column counts full-set noisy runs with no
+result):
+
+| tol | thin, no noise HTI-b | full, no noise HTI-b | full noisy HTI | full noisy HTI-b | full noisy HTI-b, b = 40 | full noisy, no result |
+|---|---|---|---|---|---|---|
+| none | 6 of 18 | 17 of 17 | 50 of 60 (12-12) | 30 of 36 | not run | 24 of 60 (HTI-b) |
+| 1e-4 | 6 of 18 | 19 of 19 | 51 of 60 | 37 of 43 | 45 of 45 | 17 of 60 (HTI-b) |
+| 1e-3 | 8 of 18 | 19 of 20 | 40 of 40 (seeds 0, 1) | 34 of 39 (seeds 0, 1) | not run | 1 of 40 (HTI-b) |
+| 1e-2 | 10 of 20 | 20 of 20 | 58 of 60 | 56 of 60 | 60 of 60 | 0 |
+
+1e-2 is the default (STANDBY_TOL). It removes every non-converged run
+from HTI and HTI-b and fixes the bus 8 misses from 12-12 for the fixed
+level as well (50 -> 58 of 60 against LNR's 55). It also stops HTI-b
+from removing both meters of a very close pair (4-7 / 7-9 has D = 2e-4
+for the second), so on the thin set without noise HTI-b equals HTI and
+LNR, 10 of 20. The full set is the realistic one, so I kept 1e-2 and
+the parameter is there for the thin case. 1e-3 rows are from two seeds
+only, run while picking the value.
+
+Remaining full-set noisy misses at 1e-2: HTI 2 (seed 2, the 1-2 / 1-5
+pair, keeps one bad flow and removes P and Q bus 2, P bus 1), HTI-b at
+b = 20 4 (removes two good injections next to the right flows; nothing
+bad left in). b = 40 has none. b = 20 gives thresholds lower than 3
+more often, so it removes more.
+
+Clean data, 200 draws, full set, at 1e-2: any removal in 0.185 (LNR),
+0.19 (HTI), 0.19 (HTI-b, b = 20 and 40). No failures.
+
+Correction to 12-12: the thin-set "WLS did not converge" cases were
+not the first run on the bad data. The first run converges in all 60
+(checked today); LNR fails after removing meters, and HTI failed in the
+last run after its removal. With the stand-by check HTI now returns a
+result in all 60 thin noisy cases, LNR still in 40. Also with noise the
+top five thin-set pairs change: two of them pair P trafo 7-8 with |V| or
+Q at bus 8 at |rho| = 1, and an error on P trafo 7-8 there is not seen
+by any of the three (nothing removed, 1.9 deg off).
+
+3 new tests (threshold for one suspect, beta removes both of the close
+pair only with a loose tolerance, the stand-by case raises without the
+check). Swapping the sign of z fails two; turning off the check fails
+one. 91 tests.

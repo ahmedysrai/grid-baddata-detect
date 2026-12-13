@@ -1,6 +1,6 @@
 """Two bad measurements whose residuals look alike, on a thinner meter set.
 
-    python experiments/conforming_pair.py [--k 20] [--seed N]
+    python experiments/conforming_pair.py [--k 20] [--seed N] [--beta-size 20]
 
 The thin set is |V| at every bus plus P and Q at one end of every branch,
 with no bus injections: 54 meters for 27 states. The script ranks the
@@ -8,15 +8,18 @@ non-critical pairs of that set by residual correlation |rho| and takes the
 top five. For each pair it adds k sd errors (a alone, b alone, both with
 residuals that add, both with residuals that cancel) and runs the LNR
 removal loop and hypothesis testing identification (HTI) on the same
-data. For each it prints what was removed, how far the final estimate is
-from the true state and whether J passes the 95% chi-square test, then
-repeats the same cases on the full set of 82.
+data, then HTI again with per-meter thresholds set for a 1% chance of
+missing an error of --beta-size sd (HTI-b). For each it prints what was
+removed, how far the final estimate is from the true state and whether J
+passes the 95% chi-square test, then repeats the same cases on the full
+set of 82.
 
 No noise unless --seed is given, so every miss comes from the errors.
 """
 
 import argparse
 import copy
+import functools
 import itertools
 import warnings
 
@@ -127,7 +130,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--k", type=float, default=20.0, help="error size in sd")
     ap.add_argument("--seed", type=int, default=None, help="add noise")
+    ap.add_argument(
+        "--beta-size",
+        type=float,
+        default=20.0,
+        help="error size (sd) for HTI with a 1%% miss probability, 0 to skip",
+    )
     args = ap.parse_args()
+    if args.beta_size > 0:
+        METHODS["HTI-b"] = functools.partial(hti_identify, error_size=args.beta_size)
 
     truth = pn.case14()
     pp.runpp(truth, numba=False)
