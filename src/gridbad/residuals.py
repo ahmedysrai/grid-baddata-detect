@@ -137,8 +137,28 @@ def estimated_errors(res, suspects):
     return e_hat, np.sqrt(var)
 
 
-def hti_identify(net, meas, suspect_threshold=2.0, threshold=3.0):
-    """Hypothesis testing identification with a fixed significance level.
+def hti_thresholds(sd, std, error_size, miss_prob=0.01, cap=3.0):
+    """Per-meter thresholds nu_i for HTI with a fixed miss probability.
+
+    A meter with a gross error of `error_size` of its own std devs s_i has
+    e_hat_i ~ N(error_size s_i, sd_i^2), with sd_i from `estimated_errors`.
+    Declaring it valid when |e_hat_i| < nu_i sd_i misses that error with
+    probability `miss_prob` when
+
+        nu_i = error_size s_i / sd_i - z,    z = Phi^-1(1 - miss_prob).
+
+    nu_i is kept between 0 and `cap`, so a well estimated meter is never
+    cleared on weaker evidence than the fixed-level test at `cap` asks
+    for, and one estimated too loosely to clear (nu_i < 0) is kept as bad.
+    """
+    nu = error_size * np.asarray(std) / np.asarray(sd) - norm.isf(miss_prob)
+    return np.clip(nu, 0.0, cap)
+
+
+def hti_identify(
+    net, meas, suspect_threshold=2.0, threshold=3.0, error_size=None, miss_prob=0.01
+):
+    """Hypothesis testing identification of bad data.
 
     After Van Cutsem, Ribbens-Pavella and Mili (IEEE Trans. PAS, 1984).
     The suspects are the meters with r_N above `suspect_threshold`, taken
@@ -147,9 +167,17 @@ def hti_identify(net, meas, suspect_threshold=2.0, threshold=3.0):
     together with `estimated_errors`; the suspect with the smallest
     |e_hat_i| / sd_i is cleared if that ratio is below `threshold`,
     and the rest are estimated again, until every one left is above it.
-    Those are removed in one step. The paper also gives a version that
-    fixes the miss probability for a given error size; that one is not
-    done here.
+    Those are removed in one step.
+
+    That is the fixed significance level version. With `error_size` (in
+    sd of each meter) the threshold is set per suspect instead, by
+    `hti_thresholds`, so that an error of that size is missed with
+    probability `miss_prob`; the suspect furthest under its own threshold
+    is cleared first. Mili, Van Cutsem and Ribbens-Pavella (IEEE Trans.
+    PAS, 1985) call the two versions strategy alpha and strategy beta
+    and run beta with 40 sd, 1% and nu capped at 3. Their beta loop drops
+    every suspect that tests valid at once; here they are cleared one at
+    a time as in the fixed-level loop.
 
     Unlike `lnr_identify`, the errors are estimated jointly, so an error
     on one meter of a correlated pair does not hide one on the other.
@@ -170,9 +198,14 @@ def hti_identify(net, meas, suspect_threshold=2.0, threshold=3.0):
         s.append(i)
     while s:
         e_hat, sigma = estimated_errors(res, s)
-        t = np.abs(e_hat) / sigma
-        j = np.argmin(t)
-        if t[j] > threshold:
+        if error_size is None:
+            nu = np.full(len(s), threshold)
+        else:
+            std = res.std[s]
+            nu = hti_thresholds(sigma, std, error_size, miss_prob, threshold)
+        margin = np.abs(e_hat) / sigma - nu
+        j = np.argmin(margin)
+        if margin[j] > 0:
             break
         del s[j]
     removed = list(res.meas_index[s])

@@ -10,6 +10,7 @@ from gridbad.measurements import add_noise, full_measurement_set, load_measureme
 from gridbad.residuals import (
     estimated_errors,
     hti_identify,
+    hti_thresholds,
     lnr_identify,
     normalised_residuals,
     residual_correlation,
@@ -217,3 +218,31 @@ def test_hti_removes_nothing_from_clean_data(case14_pf, rng):
     meas = add_noise(full_measurement_set(case14_pf), rng)
     removed, _ = hti_identify(copy.deepcopy(CASE14), meas)
     assert removed == []
+
+
+def test_hti_threshold_for_one_suspect(case14_pf, rng):
+    # One suspect: sd = s_i / sqrt(S_ii), so nu = k sqrt(S_ii) - z(1 - beta).
+    res = run(add_noise(full_measurement_set(case14_pf), rng))
+    s_ii = sensitivity_diagonal(res)
+    i = int(np.argmin(s_ii))
+    _, sigma = estimated_errors(res, [i])
+    nu = hti_thresholds(sigma, res.std[[i]], error_size=5.0, miss_prob=0.01)
+    assert nu[0] == pytest.approx(5.0 * np.sqrt(s_ii[i]) - norm.isf(0.01))
+    assert hti_thresholds(sigma, res.std[[i]], error_size=40.0)[0] == 3.0
+    assert hti_thresholds(sigma, res.std[[i]], error_size=1.0)[0] == 0.0
+
+
+def test_hti_fixed_miss_probability_removes_both_of_a_close_pair(case14_pf):
+    # P trafo 4-7 and 7-9 on the thin set, rho about 0.999, both +20 sd.
+    # At a fixed level the joint estimates are too loose to pass 3 and one
+    # is cleared, leaving a bad meter in. With nu set for a 1% chance of
+    # missing 20 sd, the loose estimates get low thresholds and both go.
+    meas = flows_and_voltages(full_measurement_set(case14_pf))
+    a, b = row(meas, "p", "trafo", 0), row(meas, "p", "trafo", 4)
+    for i in (a, b):
+        meas.loc[i, "value"] += 20 * meas.loc[i, "std_dev"]
+    removed, _ = hti_identify(copy.deepcopy(CASE14), meas)
+    assert len(set(removed) & {a, b}) == 1
+    removed, res = hti_identify(copy.deepcopy(CASE14), meas, error_size=20.0)
+    assert sorted(removed) == sorted([a, b])
+    assert np.nanmax(normalised_residuals(res)) <= 3.0
