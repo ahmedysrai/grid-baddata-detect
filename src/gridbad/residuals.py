@@ -24,6 +24,16 @@ from gridbad.wls import estimate
 # measurement is critical, rounding left all S_ii below 2e-14.
 CRITICAL_TOL = 1e-10
 
+# HTI leaves a meter out of the suspect list (on stand-by) when its pivot
+# D_i = (s_i / sd_i)^2, the S_ii it would have with the suspects before it
+# removed, is below this: e_hat_i would have a std dev over 10 s_i. With
+# P bus 7, P bus 8 and P trafo 7-8 all suspects, the last has D about 3e-5;
+# removing all three leaves bus 8's angle seen only through Q-V coupling
+# and WLS stops converging. For the second of two suspects the pivot is
+# (1 - rho^2) S_jj, so 1e-2 also keeps very close pairs apart (P trafo 4-7
+# and 7-9 on the thin set: 2e-4); see NOTES 2026-12-13.
+STANDBY_TOL = 1e-2
+
 
 def sensitivity_diagonal(res):
     """S_ii = Omega_ii / s_i^2 for every measurement, in z's order.
@@ -156,14 +166,21 @@ def hti_thresholds(sd, std, error_size, miss_prob=0.01, cap=3.0):
 
 
 def hti_identify(
-    net, meas, suspect_threshold=2.0, threshold=3.0, error_size=None, miss_prob=0.01
+    net,
+    meas,
+    suspect_threshold=2.0,
+    threshold=3.0,
+    error_size=None,
+    miss_prob=0.01,
+    standby_tol=STANDBY_TOL,
 ):
     """Hypothesis testing identification of bad data.
 
     After Van Cutsem, Ribbens-Pavella and Mili (IEEE Trans. PAS, 1984).
     The suspects are the meters with r_N above `suspect_threshold`, taken
     in order of r_N and skipping any that would make S_ss singular (the
-    second meter of a critical pair, for one). Their errors are estimated
+    second meter of a critical pair, for one) or whose pivot is below
+    `standby_tol` (the paper's stand-by meters). Their errors are estimated
     together with `estimated_errors`; the suspect with the smallest
     |e_hat_i| / sd_i is cleared if that ratio is below `threshold`,
     and the rest are estimated again, until every one left is above it.
@@ -192,8 +209,10 @@ def hti_identify(
         if rn[i] <= suspect_threshold:
             break
         try:
-            estimated_errors(res, s + [i])
+            _, sd = estimated_errors(res, s + [i])
         except np.linalg.LinAlgError:
+            continue
+        if (res.std[i] / sd[-1]) ** 2 < standby_tol:
             continue
         s.append(i)
     while s:

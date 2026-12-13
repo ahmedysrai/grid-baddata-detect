@@ -237,12 +237,35 @@ def test_hti_fixed_miss_probability_removes_both_of_a_close_pair(case14_pf):
     # At a fixed level the joint estimates are too loose to pass 3 and one
     # is cleared, leaving a bad meter in. With nu set for a 1% chance of
     # missing 20 sd, the loose estimates get low thresholds and both go.
+    # The second one's pivot (1 - rho^2) S_jj is 2e-4, so the default
+    # stand-by check keeps it off the suspect list; this needs a looser one.
     meas = flows_and_voltages(full_measurement_set(case14_pf))
     a, b = row(meas, "p", "trafo", 0), row(meas, "p", "trafo", 4)
     for i in (a, b):
         meas.loc[i, "value"] += 20 * meas.loc[i, "std_dev"]
-    removed, _ = hti_identify(copy.deepcopy(CASE14), meas)
+    loose = {"standby_tol": 1e-4}
+    removed, _ = hti_identify(copy.deepcopy(CASE14), meas, **loose)
     assert len(set(removed) & {a, b}) == 1
-    removed, res = hti_identify(copy.deepcopy(CASE14), meas, error_size=20.0)
+    removed, _ = hti_identify(copy.deepcopy(CASE14), meas, error_size=20.0)
+    assert len(set(removed) & {a, b}) == 1
+    net = copy.deepcopy(CASE14)
+    removed, res = hti_identify(net, meas, error_size=20.0, **loose)
     assert sorted(removed) == sorted([a, b])
     assert np.nanmax(normalised_residuals(res)) <= 3.0
+
+
+@pytest.mark.filterwarnings("ignore::scipy.sparse.linalg.MatrixRankWarning")
+def test_hti_puts_a_weakly_observable_suspect_on_standby(case14_pf):
+    # +20 sd on P trafo 4-7, full set. P bus 7, P bus 8 and P trafo 7-8
+    # become suspects with it; bus 8's only branch is trafo 7-8, so with
+    # all three gone its angle is seen only through Q-V coupling. Their
+    # joint estimates are loose enough that the fixed miss probability
+    # thresholds drop to 0 and all three would go. The stand-by check
+    # keeps the last of them off the suspect list.
+    meas = full_measurement_set(case14_pf)
+    a = row(meas, "p", "trafo", 0)
+    meas.loc[a, "value"] += 20 * meas.loc[a, "std_dev"]
+    with pytest.raises(RuntimeError, match="converge"):
+        hti_identify(copy.deepcopy(CASE14), meas, error_size=20.0, standby_tol=0.0)
+    removed, _ = hti_identify(copy.deepcopy(CASE14), meas, error_size=20.0)
+    assert removed == [a]
