@@ -108,8 +108,8 @@ number of meters an attacker must write to change meter k unseen. They
 report bounds only; Hendrickx et al. (arXiv:1204.6174) show the problem
 is NP-hard in general. gridbad.security solves it as a mixed integer
 program with one binary per meter and a big-M bound, which takes about
-0.1 s per meter on the DC case14 sets, then solves the attack again from
-the null space of the rows the MILP left at zero so that the count
+0.1 s per meter on the DC and Q-V case14 sets, then solves the attack
+again from the null space of the rows the MILP left at zero so that the count
 belongs to an attack that exists. The big-M bound means a count is only
 exact among attacks whose largest meter change is at most M times the
 change on meter k; agreement between M = 1e3 and 1e4 does not rule out an
@@ -161,7 +161,7 @@ outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 88 tests, about 2 min
+pytest                                        # 93 tests, about 2 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/stealthy_attack.py         # about 5 min
@@ -171,7 +171,7 @@ python experiments/placement_load.py          # about 10 s
 python experiments/placement_n1.py            # about 1 min
 python experiments/placement_pmu_loss.py      # about 45 s
 python experiments/zero_injection_attack.py   # about 5 min
-python experiments/security_index.py          # about 1 min
+python experiments/security_index.py          # about 2 min
 python experiments/protection.py              # about 20 min
 python experiments/conforming_pair.py         # about 1 min
 ```
@@ -269,7 +269,7 @@ injection by about 3 MW, LNR flags 0.14 (0.07 to 0.26) against 0.02
 PMUs are not in z in that run, so these rates are for the zero injection
 alone; how the {2, 6, 9} rows would change them has not been run.
 
-Security index (security_index.py, DC model, so P meters only). On the
+Security index (security_index.py), P meters on the DC model first. On the
 54-meter set Sandberg et al. use for case14 (P flow at both ends of every
 branch, P injection at every bus) the lowest index is 4, for the four
 meters around the bus 7-8 transformer: bus 8 hangs on that one branch, so
@@ -284,6 +284,15 @@ of those values. The bus 14 angle attack of stealthy_attack.py has
 index 5 here, the P half of the 10 meters it touched on the AC model.
 Protecting the bus 7 injection, as the zero injection does, lifts the
 lowest index to 5 and leaves no meter that three or four can reach.
+
+The reactive side (qv_jacobian: dQ/d|V| at a flat start, the Q-V half
+of the fast decoupled model, checked row by row against pandapower's
+estimator Jacobian). The 34 Q meters give the same index as the
+matching P meter, meter for meter, since they sit on the same buses and
+branches. Adding |V| at every bus (48 meters) raises the lowest to 4,
+again at bus 8, and most meters to 6: every state an attack moves has
+its own |V| meter to write. With the bus 7 Q injection protected the
+lowest is 6, against 5 on the P side (figures/security_index_qv.png).
 
 Protection (protection.py). gridbad.security.greedy_protection adds one
 protected meter at a time, choosing the one that leaves the highest
@@ -376,11 +385,14 @@ for the thin pairs brings back the bus 8 failures on the full set
 - The N-1 sweeps use one operating point per outage and treat a lost PMU
   as losing all its rows. A PMU that loses one current channel but keeps
   its voltage phasor is not modelled.
-- The security index runs on the DC model only. On the AC Jacobian at
-  the estimate (82 rows, 27 states) some MILPs took 10 to 95 s, and for
-  two meters the MILP settled on a direction that is only nearly in the
-  null space of the untouched rows (smallest singular value 6e-5), which
-  gridbad.security rejects. A decoupled P-theta / Q-V model, or a
-  formulation that does not rely on big-M, might get through.
+- The security index runs on the decoupled model, DC for P and Q-V at
+  a flat start for Q and |V|, one side at a time. In that model an
+  angle shift moves no Q meter, which is not true on the AC model, so
+  the two counts split an AC attack to first order and do not bound
+  it. On the AC Jacobian at the estimate (82 rows, 27 states) some
+  MILPs took 10 to 95 s, and for two meters the MILP settled on a
+  direction that is only nearly in the null space of the untouched rows
+  (smallest singular value 6e-5), which gridbad.security rejects. A
+  formulation that does not rely on big-M might get through.
 - Only case14. The brute force placement search grows quickly with bus
   count; a larger case would need an integer program instead.

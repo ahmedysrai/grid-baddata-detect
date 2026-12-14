@@ -64,7 +64,11 @@ On the 54-meter set from their paper the program gives 4 at the bus 7-8
 transformer and 7 for most meters (the brute force confirms the 4s and
 that the rest are at least 5); on the 34 P meters here it is 3 and 5,
 both confirmed, and protecting the bus 7 zero injection raises the
-lowest to 5 (figures/security_index.png, about a minute).
+lowest to 5 (figures/security_index.png). The same script runs the Q
+and |V| meters on the Q-V half of the decoupled model: the Q meters alone
+give the same index as the P meters, and the |V| meter at every bus
+lifts the lowest to 4 and most meters to 6, or the lowest to 6 with bus 7
+protected (figures/security_index_qv.png, about 2 minutes for both).
 
 `python experiments/protection.py` turns that around: it protects one
 meter at a time, each time the one that raises the lowest index most. On

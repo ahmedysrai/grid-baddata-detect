@@ -1025,3 +1025,45 @@ by any of the three (nothing removed, 1.9 deg off).
 pair only with a loose tolerance, the stand-by case raises without the
 check). Swapping the sign of z fails two; turning off the check fails
 one. 91 tests.
+
+## 2026-12-14
+
+Security index on the reactive side, the other half of the decoupled
+model that the 12-05 limits line asked for. qv_jacobian gives dQ/d|V|
+at a flat start for Q injection at every bus, Q at the from end of
+every branch and |V| at every bus (48 rows, 14 states, slack |V|
+included). At theta = 0 the G sin terms are zero, so the block is built
+from Im(Ybus) and Im(Y_f) directly. A test compares it row by row with
+pandapower's estimator Jacobian at the same flat state (all 48 rows
+agree to 1e-9). My first version of the test flipped the sign of the
+bus Q rows for load convention and failed: pandapower flips the
+measured value, not h, so its rows are already in generator convention.
+Dropping the diagonal term of dQ/dV, or the from bus term of the flow
+rows, fails the test.
+
+The MILP had none of the AC trouble from 12-05: about 0.1 s per meter,
+big-M 1e3 and 1e4 agree, and the brute force to 4 meters agrees where
+it reaches.
+
+| set | lowest | count at each index |
+|---|---|---|
+| QV 34 (Q inj, Q flow from end) | 3 | 3: 3, 5: 25, 7: 1, 8: 2, 9: 3 |
+| QV 48 (plus |V| at every bus) | 4 | 4: 4, 6: 29, 7: 3, 8: 2, 10: 9, 12: 1 |
+| QV 48, bus 7 Q injection protected | 6 | 6: 29, 8: 8, 10: 7, 12: 2, 14: 1 |
+
+QV 34 has the same index as DC 34 for every meter (checked meter for
+meter in the script). The Q meters sit on the same buses and branches
+as the P meters, so H has the same zero pattern, and at these values
+nothing cancels. The |V| meters are what make the reactive side harder:
+each state an attack moves has its own |V| meter, so every attack costs
+one extra meter per state it moves. The weakest attack is bus 8 again
+(Q inj 7, Q inj 8, Q 7-8, |V| 8), and with the bus 7 injection
+protected the lowest is 6 against 5 on the P side.
+
+What this says about the AC attack: the bus 14 attack of 11-22 touched
+10 meters, P and Q at the same five places. In the decoupled model an
+angle shift moves only P meters and a |V| shift only Q and |V| meters,
+so the per-side counts (5 and 6) are a first order split of an AC
+attack, not a bound on it: on the AC model an angle shift moves the Q
+meters as well. The full AC index still has the conditioning problem
+from 12-05. 93 tests.
