@@ -1,14 +1,19 @@
+import copy
 from itertools import combinations
 
 import numpy as np
 import pandapower.networks as pn
 import pytest
+from pandapower.estimation.algorithm.matrix_base import BaseAlgebra
+from pandapower.estimation.state_estimation import StateEstimation
 from scipy.linalg import null_space
 
+from gridbad.measurements import full_measurement_set, load_measurements
 from gridbad.security import (
     brute_force_indices,
     dc_jacobian,
     greedy_protection,
+    qv_jacobian,
     security_index,
     security_indices,
     weakest,
@@ -152,3 +157,40 @@ def test_case14_dc_weakest_attack_is_the_transformer_to_bus_8():
     low, attacks = weakest_attacks(dc_jacobian(pn.case14()))
     assert low == 4
     assert attacks == [(18, 38, 46, 47)]
+
+
+def test_qv_jacobian_is_the_estimators_dq_dv_at_flat_start(case14_pf):
+    net = copy.deepcopy(case14_pf)
+    meas = full_measurement_set(net)
+    load_measurements(net, meas)
+    se = StateEstimation(net, algorithm="wls")
+    se.estimate()
+    n_buses = len(net.bus)
+    flat = np.r_[np.zeros(n_buses - 1), np.ones(n_buses)]
+    H_ac = BaseAlgebra(se.solver.eppci).create_hx_jacobian(flat).toarray()
+    H_ac = H_ac[:, n_buses - 1 :]  # the |V| columns
+    H = qv_jacobian(net)
+    # rows of H: Q bus, Q branch (lines then transformers), |V| bus
+    first = {"bus": 0, "line": n_buses, "trafo": n_buses + len(net.line)}
+    checked = 0
+    for i, row in enumerate(meas.loc[se.solver.pp_meas_indices].itertuples()):
+        if row.meas_type == "v":
+            mine = H[n_buses + len(net.line) + len(net.trafo) + row.element]
+        elif row.meas_type == "q":
+            # pandapower flips the measured bus value to generator
+            # convention, so its rows have the same sign as these
+            mine = H[first[row.element_type] + row.element]
+        else:
+            continue
+        np.testing.assert_allclose(H_ac[i], mine, atol=1e-9)
+        checked += 1
+    assert checked == 48
+
+
+def test_case14_qv_weakest_attack_is_bus_8_voltage():
+    # The same leaf as on the P side, plus the |V| meter at bus 8: Q
+    # injection at buses 7 and 8 (rows 6, 7), Q on transformer 7-8 (row
+    # 14 + 18) and |V| bus 8 (row 34 + 7).
+    low, attacks = weakest_attacks(qv_jacobian(pn.case14()))
+    assert low == 4
+    assert attacks == [(6, 7, 32, 41)]

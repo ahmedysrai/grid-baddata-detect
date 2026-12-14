@@ -21,6 +21,7 @@ from itertools import combinations
 
 import numpy as np
 from pandapower.pypower.makeBdc import makeBdc
+from pandapower.pypower.makeYbus import makeYbus
 from scipy.linalg import null_space
 from scipy.optimize import Bounds, LinearConstraint, milp
 
@@ -44,6 +45,36 @@ def dc_jacobian(net):
     H = np.vstack([Bf, -Bf, Bbus.toarray()])
     slack = int(np.flatnonzero(ppc["bus"][:, 1] == 3)[0])
     return np.delete(H, slack, axis=1)
+
+
+def qv_jacobian(net):
+    """Decoupled Q-V H for this repo's reactive meters: Q injection at every
+    bus, Q at the from end of every branch, then |V| at every bus. States
+    are the N bus voltage magnitudes, slack included.
+
+    This is the dQ/d|V| block of the AC Jacobian at a flat start (all
+    |V| = 1, all angles 0), with the dQ/dtheta block dropped, which is
+    the reactive half of the fast decoupled model. At theta = 0 the G sin
+    terms vanish, so with B = Im(Ybus) and B_f = Im(Y_f)
+
+        Q = -V * (B V),        dQ/dV   = -B - diag(B 1)
+        Q_f = -V_f * (B_f V),  dQ_f/dV = -B_f - diag(B_f 1) on the from bus
+
+    in generator convention, as in pandapower's estimator, which flips the
+    load convention bus values before it solves. Unlike the P-theta
+    side, B 1 is not zero: line charging, shunts and off-nominal taps put
+    something on the diagonal.
+    """
+    ppc = _ppc_with_voltages(net)
+    Ybus, Yf, _ = makeYbus(ppc["baseMVA"], ppc["bus"], ppc["branch"])
+    B = Ybus.toarray().imag
+    Bf = Yf.toarray().imag
+    n_buses = len(B)
+    f_bus = ppc["branch"][:, 0].real.astype(int)
+    dQ = -B - np.diag(B.sum(axis=1))
+    dQf = -Bf
+    dQf[np.arange(len(f_bus)), f_bus] -= Bf.sum(axis=1)
+    return np.vstack([dQ, dQf, np.eye(n_buses)])
 
 
 def _scaled(H):
