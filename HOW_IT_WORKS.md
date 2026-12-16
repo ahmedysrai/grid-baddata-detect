@@ -161,7 +161,7 @@ outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 93 tests, about 2 min
+pytest                                        # 107 tests, about 2 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/stealthy_attack.py         # about 5 min
@@ -177,7 +177,11 @@ python experiments/conforming_pair.py         # about 1 min
 ```
 
 CI (.github/workflows/ci.yml) runs ruff and the tests on Python 3.10 and
-3.13 on every push. The experiments are not run in CI.
+3.13 on every push. The experiments are not run in CI, but
+tests/test_experiments.py imports every script, so a renamed function in
+gridbad shows up there, and runs one case of conforming_pair.py: the
+Q trafo 7-8 / |V| bus 8 pair (rho = 1 on the thin set) with both errors in,
+where one removal is all the thin set gets and the full set removes both.
 
 Each script prints the tables quoted in NOTES.md and writes its figure to
 figures/. Each has a fixed default seed, which --seed changes.
