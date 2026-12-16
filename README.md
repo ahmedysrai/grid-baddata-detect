@@ -75,7 +75,10 @@ meter at a time, each time the one that raises the lowest index most. On
 the 54-meter set the first pick is the bus 7 injection (4 to 7) and eight
 picks reach 18, nearly all of them bus injections. It also prints how
 many distinct attacks sit at the lowest index, which is why some picks
-do not raise it (figures/protection.png, about 20 minutes).
+do not raise it (figures/protection.png, about 20 minutes). With
+`--side qv --picks 6` it does the same on the Q and |V| meters: the bus 7
+Q injection first (4 to 6), six Q injections to reach 10
+(figures/protection_qv.png, about 50 minutes).
 
 `python experiments/conforming_pair.py` puts two bad meters on pairs
 whose residuals are strongly correlated. With |V| and branch flows only

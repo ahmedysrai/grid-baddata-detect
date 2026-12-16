@@ -161,7 +161,7 @@ outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 107 tests, about 2 min
+pytest                                        # 108 tests, about 2 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/stealthy_attack.py         # about 5 min
@@ -173,6 +173,7 @@ python experiments/placement_pmu_loss.py      # about 45 s
 python experiments/zero_injection_attack.py   # about 5 min
 python experiments/security_index.py          # about 2 min
 python experiments/protection.py              # about 20 min
+python experiments/protection.py --side qv --picks 6   # about 50 min
 python experiments/conforming_pair.py         # about 1 min
 ```
 
@@ -316,6 +317,13 @@ has broken all of them: on the 54 set there are six attacks of size 7
 after the first pick, and it takes three more picks to clear them. From
 pick 5 on there is a single weakest attack, so the lowest index equals
 the number of meters at it.
+
+On the Q-V side (`--side qv`, figures/protection_qv.png) the first
+pick is the bus 7 Q injection again, 4 to 6, and six picks reach 10,
+all of them Q injections; the first five are the same buses as on the
+54 set (7, 2, 13, 10, 9). Starting with the bus 7 Q injection protected
+gives the rest of those picks in the same order, then Q inj 1, and 12
+after six.
 
 Two bad meters on a thinner set (conforming_pair.py, no noise, 20 sd
 errors). With |V| and branch flows only, 54 meters, several pairs have a

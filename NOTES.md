@@ -1067,3 +1067,50 @@ so the per-side counts (5 and 6) are a first order split of an AC
 attack, not a bound on it: on the AC model an angle shift moves the Q
 meters as well. The full AC index still has the conditioning problem
 from 12-05. 93 tests.
+
+## 2026-12-16
+
+Greedy protection on the reactive side, the QV 48 set from 12-14 (Q
+injection, Q at the from end, |V| at every bus). protection.py has a
+--side option now; `--side qv --picks 6` runs QV 48 from nothing and
+from the bus 7 Q injection protected, and writes
+figures/protection_qv.png. The DC run is unchanged and stays the
+default.
+
+QV 48:
+
+| picks | meter added | lowest | meters at it | attacks |
+|---|---|---|---|---|
+| 0 | | 4 | 4 | 1 |
+| 1 | Q inj 7 | 6 | 29 | 6 |
+| 2 | Q inj 2 | 6 | 18 | 4 |
+| 3 | Q inj 13 | 6 | 9 | 2 |
+| 4 | Q inj 10 | 8 | 15 | 2 |
+| 5 | Q inj 9 | 9 | 9 | 1 |
+| 6 | Q inj 6 | 10 | 10 | 1 |
+
+QV 48 with the bus 7 Q injection protected starts at 6 (29 meters, 6
+attacks) and takes the same picks in the same order from Q inj 2 on,
+then Q inj 1 as its sixth, which reaches 12 (12 meters, 1 attack).
+
+- The first pick is Q inj 7 again, and Q inj 8 scores the same (6 with
+  29 meters); the tie keeps the lower row. A test checks the first
+  pick, and fails when row 6 is left out of the candidates (it then
+  picks row 7 with the same score).
+- The first five picks are the same buses as on DC 54 (7, 2, 13, 10, 9),
+  but on the Q side every pick is an injection; DC 54 took P 6-12 at
+  pick 6 and DC 34 + ZI took P 10-11 at its third. After six picks the
+  lowest is 10 here against 12 on DC 54; the sets differ (DC 54 has
+  both flow ends and no |V|), and I have not looked at which meters
+  account for the gap.
+- The same pattern as 12-07: the lowest stays at 6 for three picks while
+  six attacks overlap, and from pick 5 one attack covers every meter at
+  the lowest index.
+- Protecting the bus 7 Q injection at the start is greedy's own first
+  pick, so the + ZI curve is the plain one moved one step left, with
+  one more pick (Q inj 1) at the end.
+- These are MILP values; past the first pick they are above what the
+  brute force reaches.
+
+Run time: 933 s for QV 48 and 2036 s for QV 48 + ZI, about 20 min of
+that on the last pick (lowest 12, the attacks get large). 108 tests.
