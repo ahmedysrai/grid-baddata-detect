@@ -194,3 +194,12 @@ def test_case14_qv_weakest_attack_is_bus_8_voltage():
     low, attacks = weakest_attacks(qv_jacobian(pn.case14()))
     assert low == 4
     assert attacks == [(6, 7, 32, 41)]
+
+
+def test_case14_qv_first_pick_is_bus_7_injection():
+    # Protecting Q injection at bus 7 (row 6) breaks the bus 8 attack and
+    # leaves 29 meters at 6, the same lowest index and count that
+    # security_index.py gives for QV 48 with that meter protected. Q
+    # injection at bus 8 (row 7) scores the same; a tie keeps the lower row.
+    ((j, low, count),) = greedy_protection(qv_jacobian(pn.case14()), 1)
+    assert (j, low, count) == (6, 6, 29)
