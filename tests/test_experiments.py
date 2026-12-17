@@ -1,4 +1,5 @@
 import copy
+import functools
 import importlib.util
 from pathlib import Path
 
@@ -49,6 +50,25 @@ def test_tied_pair_needs_the_full_set(case14_pf, conforming_pair, method):
     assert dvm > 0.05
     # full set: the bus 8 injections break the tie and both come out
     removed, dva, dvm, j_ok = cp.run_case(case14_pf, full, both, 20.0, identify)
+    assert set(removed) == {a, b}
+    assert j_ok
+    assert dva < 1e-6 and dvm < 1e-6
+
+
+@pytest.mark.parametrize("method", ["LNR", "HTI"])
+def test_zero_injection_splits_the_tied_pair(case14_pf, conforming_pair, method):
+    # Same pair and errors as above on the thin set, with bus 7 as a zero
+    # injection: rho falls from 1 to about 0.48 and both errors come out.
+    cp = conforming_pair
+    full = full_measurement_set(case14_pf)
+    thin = full[(full.element_type != "bus") | (full.meas_type == "v")]
+    ((a, b, _),) = cp.top_pairs(copy.deepcopy(cp.CASE14), thin, 1)
+    zi = cp.ZERO_INJECTION_BUSES
+    rho = cp.pair_rho(copy.deepcopy(cp.CASE14), thin, a, b, zi)
+    assert 0.4 < rho < 0.6
+    identify = functools.partial(cp.METHODS[method], zero_injection=zi)
+    both = [(a, 1), (b, 1)]
+    removed, dva, dvm, j_ok = cp.run_case(case14_pf, thin, both, 20.0, identify)
     assert set(removed) == {a, b}
     assert j_ok
     assert dva < 1e-6 and dvm < 1e-6

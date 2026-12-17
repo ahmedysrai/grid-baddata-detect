@@ -1,6 +1,7 @@
 """Two bad measurements whose residuals look alike, on a thinner meter set.
 
     python experiments/conforming_pair.py [--k 20] [--seed N] [--beta-size 20]
+                                          [--zero-injection]
 
 The thin set is |V| at every bus plus P and Q at one end of every branch,
 with no bus injections: 54 meters for 27 states. The script ranks the
@@ -13,6 +14,12 @@ missing an error of --beta-size sd (HTI-b). For each it prints what was
 removed, how far the final estimate is from the true state and whether J
 passes the 95% chi-square test, then repeats the same cases on the full
 set of 82.
+
+With --zero-injection every estimate after the pair ranking has bus 7
+(nothing on it but branches) as a zero injection: on the thin set that
+adds virtual P and Q rows there, on the full set they replace its two
+injection meters. The pairs are still the top five of the plain thin set,
+so the cases match the run without it.
 
 No noise unless --seed is given, so every miss comes from the errors.
 """
@@ -38,6 +45,7 @@ warnings.filterwarnings("ignore", category=pd.errors.SettingWithCopyWarning)
 
 CASE14 = pn.case14()
 N_PAIRS = 5
+ZERO_INJECTION_BUSES = [6]  # bus 7
 
 
 def label(meas, i, net):
@@ -63,9 +71,9 @@ def top_pairs(net, meas, n):
     ]
 
 
-def pair_rho(net, meas, a, b):
+def pair_rho(net, meas, a, b, zero_injection=None):
     load_measurements(net, meas)
-    res = estimate(net)
+    res = estimate(net, zero_injection=zero_injection)
     rho = residual_correlation(res)
     idx = list(res.meas_index)
     return rho[idx.index(a), idx.index(b)]
@@ -86,11 +94,11 @@ def run_case(truth, meas, errors, k, identify):
     return removed, dva, dvm, j_ok
 
 
-def report(truth, meas, pairs, k, title):
+def report(truth, meas, pairs, k, title, zero_injection=None):
     print(f"\n{title}: m = {len(meas)}")
     tally = {m: [0, 0] for m in METHODS}
     for a, b, _ in pairs:
-        rho = pair_rho(copy.deepcopy(CASE14), meas, a, b)
+        rho = pair_rho(copy.deepcopy(CASE14), meas, a, b, zero_injection)
         s = 1 if rho >= 0 else -1
         print(
             f"a = {label(meas, a, truth)}, b = {label(meas, b, truth)}, rho {rho:+.4f}"
@@ -136,9 +144,16 @@ def main():
         default=20.0,
         help="error size (sd) for HTI with a 1%% miss probability, 0 to skip",
     )
+    ap.add_argument(
+        "--zero-injection", action="store_true", help="bus 7 as a zero injection"
+    )
     args = ap.parse_args()
     if args.beta_size > 0:
         METHODS["HTI-b"] = functools.partial(hti_identify, error_size=args.beta_size)
+    zi = ZERO_INJECTION_BUSES if args.zero_injection else None
+    if zi:
+        for name, identify in METHODS.items():
+            METHODS[name] = functools.partial(identify, zero_injection=zi)
 
     truth = pn.case14()
     pp.runpp(truth, numba=False)
@@ -148,9 +163,9 @@ def main():
     thin = full[(full.element_type != "bus") | (full.meas_type == "v")]
 
     pairs = top_pairs(copy.deepcopy(CASE14), thin, N_PAIRS)
-    print(f"k = {args.k:g} sd, noise seed {args.seed}")
-    report(truth, thin, pairs, args.k, "thin set (|V| and branch flows)")
-    report(truth, full, pairs, args.k, "full set")
+    print(f"k = {args.k:g} sd, noise seed {args.seed}, zero injection {zi}")
+    report(truth, thin, pairs, args.k, "thin set (|V| and branch flows)", zi)
+    report(truth, full, pairs, args.k, "full set", zi)
 
 
 if __name__ == "__main__":

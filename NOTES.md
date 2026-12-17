@@ -1114,3 +1114,67 @@ then Q inj 1 as its sixth, which reaches 12 (12 meters, 1 attack).
 
 Run time: 933 s for QV 48 and 2036 s for QV 48 + ZI, about 20 min of
 that on the last pick (lowest 12, the attacks get large). 108 tests.
+
+## 2026-12-17
+
+lnr_identify and hti_identify now take zero_injection= and pass it to
+estimate. The virtual P = Q = 0 rows come back with meas_index -1 and are
+not meters, so neither loop may pick one. It matters: on the thin set
+there are no injection meters, so zero_injection=[6] adds the two bus 7
+rows (56 in z), and the virtual P bus 7 row then has rho -1 with P trafo
+7-8. With a 20 sd error on that flow both get about the same r_N. With
+no noise the flow came out on top, but with noise seeds 0 and 1 (and the
+draw the test uses) the virtual row did, and LNR tried to drop label
+-1. HTI did not hit it at the default stand-by tolerance, because the
+virtual rows have a pivot of about 3e-3 (std 0.001 pu against 1 MW /
+Mvar for the meters), but it does at 1e-4. Both are tested.
+
+Then conforming_pair.py --zero-injection, same five pairs (ranked on the
+plain thin set so the cases match), 20 sd errors.
+
+Residual correlation of the pairs on the thin set:
+
+| pair | plain | bus 7 ZI |
+|---|---|---|
+| Q trafo 7-8 / \|V\| bus 8 | +1.0000 | +0.4838 |
+| P trafo 4-7 / P trafo 7-9 | +0.9987 | -0.3107 |
+| P line 1-2 / P line 1-5 | -0.9831 | -0.9831 |
+| P line 9-10 / P line 10-11 | +0.9471 | +0.9474 |
+| P line 6-11 / P line 10-11 | -0.9371 | -0.9374 |
+
+Only the two pairs around bus 7 move, as they should. Clean cases out of
+20 (LNR / HTI / HTI-b at 20 sd):
+
+| set, noise | plain | bus 7 ZI |
+|---|---|---|
+| thin, none | 10 / 10 / 10 | 12 / 14 / 14 |
+| full, none | 18 / 20 / 20 | 19 / 20 / 20 |
+| thin, seed 0 | 3 of 12 / 5 / 5 | 15 / 17 / 16 |
+| thin, seed 1 | 5 of 15 / 5 / 3 | 14 / 16 / 13 |
+| thin, seed 2 | 0 of 13 / 0 / 0 | 0 / 3 / 2 |
+| full, seeds 0-2 | 55 / 58 / 56 of 60 | 59 / 58 / 55 of 60 |
+
+("3 of 12": the other LNR cases ended with WLS not converging.)
+
+- The 7-8 / bus 8 pair is no longer critical: with errors on both, LNR
+  and HTI remove both and the estimate is exact. The one LNR miss there
+  is the cancelling case, where it also takes Q trafo 7-9.
+- The 4-7 / 7-9 pair is worse in one case. With errors that both put 20
+  MW more into bus 7 (now the "adding" case, since rho changed sign), all
+  three methods remove P trafo 7-8, the only other P meter at bus 7, and
+  one bad flow stays in; the angle error is 3.7 deg against 1.1 deg
+  without the zero injection, and J passes. Two consistent errors at a
+  bus where the injection is pinned to zero look like a third branch
+  being wrong.
+- The three pairs away from bus 7 give the same results as before.
+- With noise on the thin set no estimate failed to converge with the zero
+  injection (8, 5 and 7 cases per seed without it). Seed 2 is useless on
+  the thin set either way: with no added error, Q trafo 5-6 already has
+  r_N above 3 from noise alone, so every case removes it.
+- On the full set the zero injection only replaces the two bus 7 meters
+  with exact zeros. LNR gains the bus 7 case and a few noisy ones, HTI-b
+  loses one; its misses are on the line 1-2 / 1-5 pair, where it removes
+  the bus 1 and bus 2 P injections along with the bad flows, as before.
+
+Two tests run the 7-8 / bus 8 case from conforming_pair.py with the zero
+injection, LNR and HTI, and fail when it is left off. 112 tests.

@@ -161,7 +161,7 @@ outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 108 tests, about 2 min
+pytest                                        # 112 tests, about 2 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/stealthy_attack.py         # about 5 min
@@ -372,6 +372,16 @@ and the thin-set result is the same 10 of 20. A tolerance low enough
 for the thin pairs brings back the bus 8 failures on the full set
 (NOTES 2026-12-13 has the table).
 
+With bus 7 as a zero injection (`zero_injection=[6]`, which on the thin
+set adds virtual P and Q rows at bus 7) the two pairs around bus 7 stop
+being close: 7-8 / bus 8 goes from $\rho = 1$ to 0.48 and 4-7 / 7-9 from
+0.999 to -0.31. The thin set then has 12 clean cases of 20 for LNR and 14
+for both HTI versions, and with noise no estimate fails to converge. It
+is not all gain: two flow errors that both put 20 MW into bus 7 now get
+blamed on transformer 7-8, the third P meter at that bus, and the
+estimate ends 3.7 deg off with J passing. The virtual rows are never
+removed (NOTES 2026-12-17).
+
 ## Limits and next steps
 
 - The SCADA power noise level needs a source before the detection rates mean
@@ -384,7 +394,6 @@ for the thin pairs brings back the bus 8 failures on the full set
 - Current PMUs in the estimator need current angle rows in h(x), which
   pandapower does not have. With them the {2, 6, 9} result could be run as
   an AC attack instead of a rank test.
-- lnr_identify does not take the zero injection option yet.
 - lnr_identify removes one meter at a time, so two errors on a highly
   correlated pair can leave one in (see conforming_pair.py).
   hti_identify, which estimates them jointly, fixes the full-set

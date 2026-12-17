@@ -90,7 +90,8 @@ to LNR on the same cases, at a fixed level and with a fixed miss
 probability: it estimates the suspect errors jointly, which on the full
 set with noise is clean in 58 of 60 cases (60 of 60 with the second
 version at 40 sd) against 55 for LNR, but it does no better on the thin
-set (about a minute).
+set (about a minute). With `--zero-injection` bus 7 is a zero injection,
+which breaks up the two thin-set pairs around it.
 
 HOW_IT_WORKS.md explains the method, what the simulation assumes and
 where that flatters the results. NOTES.md has the dated log behind every
