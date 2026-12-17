@@ -1,4 +1,5 @@
 import copy
+import functools
 
 import numpy as np
 import pandapower.networks as pn
@@ -269,3 +270,24 @@ def test_hti_puts_a_weakly_observable_suspect_on_standby(case14_pf):
         hti_identify(copy.deepcopy(CASE14), meas, error_size=20.0, standby_tol=0.0)
     removed, _ = hti_identify(copy.deepcopy(CASE14), meas, error_size=20.0)
     assert removed == [a]
+
+
+@pytest.mark.parametrize(
+    "identify",
+    # The virtual rows' pivot is about 3e-3, so HTI's default stand-by
+    # check would keep them off the suspect list anyway.
+    [lnr_identify, functools.partial(hti_identify, standby_tol=1e-4)],
+)
+def test_zero_injection_rows_are_never_removed(case14_pf, rng, identify):
+    # The thin set has no injection meters, so zero_injection=[6] adds
+    # virtual P and Q rows for bus 7 (56 rows). Virtual P bus 7 and
+    # P trafo 7-8 then have rho -1, so an error on the flow gives both
+    # about the same r_N, and with this noise draw the virtual row's is
+    # the larger. The flow is the only one that can go.
+    meas = add_noise(flows_and_voltages(full_measurement_set(case14_pf)), rng)
+    i = row(meas, "p", "trafo", 3)
+    meas.loc[i, "value"] += 20 * meas.loc[i, "std_dev"]
+    removed, res = identify(copy.deepcopy(CASE14), meas, zero_injection=[6])
+    assert removed == [i]
+    assert res.n_meas == len(meas) + 1
+    assert (res.meas_index < 0).sum() == 2

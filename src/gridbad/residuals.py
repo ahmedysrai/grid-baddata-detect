@@ -88,7 +88,7 @@ def sidak_lnr_threshold(n_meas, alpha=0.05):
     return norm.isf(per_meas / 2)
 
 
-def lnr_identify(net, meas, threshold=3.0, max_removals=10):
+def lnr_identify(net, meas, threshold=3.0, max_removals=10, zero_injection=None):
     """Repeat estimate, find the largest normalised residual, drop it.
 
     Stops when the largest one is at or below `threshold`. Returns the
@@ -96,13 +96,18 @@ def lnr_identify(net, meas, threshold=3.0, max_removals=10):
     the last estimate. `net` gets the remaining measurements loaded.
     Critical measurements are never removed, because they are never
     flagged.
+
+    `zero_injection` goes to `estimate`. The virtual P = Q = 0 rows it
+    puts in z are known exactly and are not meters, so they are left out
+    of the search for the largest r_N. Their residuals still count in J
+    and in the S_ii of the other rows.
     """
     removed = []
     current = meas
     for _ in range(max_removals + 1):
         load_measurements(net, current)
-        res = estimate(net)
-        rn = normalised_residuals(res)
+        res = estimate(net, zero_injection=zero_injection)
+        rn = real_rows_only(res, normalised_residuals(res))
         if np.isnan(rn).all():
             return removed, res
         i = np.nanargmax(rn)
@@ -114,6 +119,11 @@ def lnr_identify(net, meas, threshold=3.0, max_removals=10):
         removed.append(label)
         current = current.drop(label)
     raise RuntimeError(f"still above {threshold} after {max_removals} removals")
+
+
+def real_rows_only(res, rn):
+    """Normalised residuals with the virtual rows (meas_index -1) set to NaN."""
+    return np.where(res.meas_index < 0, np.nan, rn)
 
 
 def estimated_errors(res, suspects):
@@ -173,6 +183,7 @@ def hti_identify(
     error_size=None,
     miss_prob=0.01,
     standby_tol=STANDBY_TOL,
+    zero_injection=None,
 ):
     """Hypothesis testing identification of bad data.
 
@@ -199,11 +210,12 @@ def hti_identify(
     Unlike `lnr_identify`, the errors are estimated jointly, so an error
     on one meter of a correlated pair does not hide one on the other.
     Returns the removed labels and the estimate without them; `net` gets
-    the remaining measurements loaded.
+    the remaining measurements loaded. `zero_injection` is handled as in
+    `lnr_identify`: the virtual rows are never suspects.
     """
     load_measurements(net, meas)
-    res = estimate(net)
-    rn = np.nan_to_num(normalised_residuals(res), nan=0.0)
+    res = estimate(net, zero_injection=zero_injection)
+    rn = np.nan_to_num(real_rows_only(res, normalised_residuals(res)), nan=0.0)
     s = []
     for i in np.argsort(-rn, kind="stable"):
         if rn[i] <= suspect_threshold:
@@ -230,5 +242,5 @@ def hti_identify(
     removed = list(res.meas_index[s])
     if removed:
         load_measurements(net, meas.drop(removed))
-        res = estimate(net)
+        res = estimate(net, zero_injection=zero_injection)
     return removed, res
