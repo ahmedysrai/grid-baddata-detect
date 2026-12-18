@@ -40,6 +40,7 @@ import pandapower as pp
 import pandapower.topology as top
 from pandapower.pypower.makeYbus import makeYbus
 from scipy.linalg import null_space
+from scipy.optimize import Bounds, LinearConstraint, milp
 
 PMU_MODELS = ("angle", "phasor", "currents")
 
@@ -253,3 +254,58 @@ def pmu_loss_placements(nets, n_pmus, model="currents", zero_injection=False):
         for buses in combinations(nets[0].bus.index, n_pmus)
         if all(rest in survivors for rest in combinations(buses, n_pmus - 1))
     ]
+
+
+def coverage_matrix(net):
+    """A with A[i, j] = 1 when bus j is bus i or one of its neighbours over
+    an in-service line or transformer, so a current PMU on bus j fixes the
+    voltage at bus i.
+    """
+    n_buses = len(net.bus)
+    A = np.eye(n_buses, dtype=int)
+    for kind, a, b in (("line", "from_bus", "to_bus"), ("trafo", "hv_bus", "lv_bus")):
+        branches = getattr(net, kind)
+        branches = branches[branches.in_service]
+        for i, j in branches[[a, b]].to_numpy():
+            A[i, j] = A[j, i] = 1
+    return A
+
+
+def ilp_placements(net, max_solutions=1):
+    """Fewest current PMUs that fix every bus voltage, as a 0-1 integer
+    program: minimise sum(x) subject to A x >= 1, with A from
+    `coverage_matrix`.
+
+    This is the topological rule (a bus is seen when it or a neighbour has
+    a PMU), not the rank test of `best_placements`, so it needs no power
+    flow and no subset search and runs on cases where brute force can't.
+    After the first optimum, each one found is cut off with
+    sum(x over its buses) <= k - 1 and the program solved again, up to
+    `max_solutions` placements of the same size. Returns (k, list of bus
+    tuples).
+    """
+    A = coverage_matrix(net)
+    n_buses = len(A)
+    cons = [LinearConstraint(A, 1, np.inf)]
+    found, size = [], None
+    while len(found) < max_solutions:
+        out = milp(
+            np.ones(n_buses),
+            constraints=cons,
+            integrality=np.ones(n_buses),
+            bounds=Bounds(0, 1),
+        )
+        if out.status == 2:  # no placement of this size left
+            break
+        if not out.success:
+            raise RuntimeError(f"MILP failed: {out.message}")
+        buses = tuple(int(b) for b in np.flatnonzero(out.x > 0.5))
+        if size is None:
+            size = len(buses)
+        elif len(buses) > size:
+            break
+        found.append(buses)
+        cut = np.zeros(n_buses)
+        cut[list(buses)] = 1
+        cons.append(LinearConstraint(cut, -np.inf, size - 1))
+    return size, found

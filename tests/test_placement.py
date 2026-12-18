@@ -10,6 +10,7 @@ from pandapower.toolbox import reindex_buses
 from gridbad.measurements import full_measurement_set, load_measurements
 from gridbad.placement import (
     best_placements,
+    ilp_placements,
     outage_cases,
     pinned_states,
     pmu_jacobian,
@@ -262,3 +263,22 @@ def test_main_and_backup_sets_survive_a_pmu_loss(case14_pf, backup):
     assert ieee_to_ppc(backup) in robust_placements([case14_pf], 5)
     union = tuple(sorted(ieee_to_ppc(main + backup)))
     assert union in pmu_loss_placements([case14_pf], 9)
+
+
+def test_ilp_finds_every_four_pmu_placement_on_case14(case14_pf):
+    _, brute = best_placements(case14_pf, 4)
+    size, found = ilp_placements(case14_pf, max_solutions=50)
+    assert size == 4
+    assert sorted(found) == sorted(brute)
+
+
+def test_ilp_placement_pins_every_state_on_case57():
+    net = pn.case57()
+    pp.runpp(net, numba=False)
+    _, (buses,) = ilp_placements(net)
+    n_states = 2 * len(net.bus) - 1
+    assert pinned_states(pmu_jacobian(net, buses), n_states).all()
+    # one PMU fewer: dropping any of them leaves some bus unseen
+    for drop in buses:
+        rest = [b for b in buses if b != drop]
+        assert not pinned_states(pmu_jacobian(net, rest), n_states).all()
