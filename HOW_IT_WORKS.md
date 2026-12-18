@@ -161,7 +161,7 @@ outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 112 tests, about 2 min
+pytest                                        # 115 tests, about 2 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/stealthy_attack.py         # about 5 min
@@ -170,6 +170,7 @@ python experiments/pmu_placement.py           # about 10 s
 python experiments/placement_load.py          # about 10 s
 python experiments/placement_n1.py            # about 1 min
 python experiments/placement_pmu_loss.py      # about 45 s
+python experiments/placement_ilp.py           # about 2 min
 python experiments/zero_injection_attack.py   # about 5 min
 python experiments/security_index.py          # about 2 min
 python experiments/protection.py              # about 20 min
@@ -264,6 +265,24 @@ each of their four sets is among those found here. Almunif and Fan
 (University of South Florida, 2019, section 4.4) cover a lost PMU with a
 main set of four and a disjoint backup of five; all four of their
 nine-PMU unions are among the eight found here. The tests check both.
+
+Past case14 the brute force search is out of reach (C(57, 17) subsets on
+case57), so placement_ilp.py solves the topological version as a 0-1
+integer program: minimise the number of PMUs subject to every bus having
+a PMU on itself or a neighbour, which is what the rank test reduces to
+for current PMUs on case14. scipy's milp solves each case in a few
+hundredths of a second. The fewest PMUs are 4, 10, 17, 32 and 87 on the
+IEEE 14, 30, 57, 118 and 300 bus cases, the counts in Theodorakatos,
+Manousakis and Korres (arXiv:1507.05258, Table 3). On case14 the
+program lists the same five four-PMU sets as the brute force; on case57
+it finds 93 of size 17, and more than 500 on the other three. The first
+placement in each case pins every state in the rank test on the AC
+Jacobian, and dropping any one of its PMUs leaves a state open. The
+bintprog placements in the paper's Table 4 pass the same rank test on
+pandapower's cases, which also shows that their 1..N bus numbering of
+the 300 bus case is pandapower's order. The program has no zero
+injection constraint yet, so the 3-PMU case14 answer still comes from
+the rank search.
 
 The bus 8 direction that {2, 6, 9} leaves open without the constraint,
 run through the AC estimator (zero_injection_attack.py, 50 draws): with
@@ -415,5 +434,7 @@ removed (NOTES 2026-12-17).
   direction that is only nearly in the null space of the untouched rows
   (smallest singular value 6e-5), which gridbad.security rejects. A
   formulation that does not rely on big-M might get through.
-- Only case14. The brute force placement search grows quickly with bus
-  count; a larger case would need an integer program instead.
+- Estimation, attacks and the security index run on case14 only. PMU
+  placement also runs on the IEEE 30, 57, 118 and 300 bus cases through
+  the integer program, but only for full PMU coverage: zero injections,
+  branch outages and PMU loss are still brute force on case14.

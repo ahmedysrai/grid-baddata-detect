@@ -1178,3 +1178,56 @@ Only the two pairs around bus 7 move, as they should. Clean cases out of
 
 Two tests run the 7-8 / bus 8 case from conforming_pair.py with the zero
 injection, LNR and HTI, and fail when it is left off. 112 tests.
+
+## 2026-12-18
+
+The last limit line said only case14 had been run and that a larger case
+would need an integer program for placement. Wrote ilp_placements: 0-1
+variables x per bus, minimise sum(x) with A x >= 1, where A is the bus
+adjacency (in-service lines and trafos) plus the identity. scipy's milp,
+same solver security.py uses. To list every optimum, each one found is
+cut off with sum(x over its buses) <= k - 1 and the program solved again
+until the next answer is bigger.
+
+This is the topological rule, not the rank test. For current PMUs on
+case14 the two already agreed (test_current_pmus_pin_exactly_the_covered_buses
+checks it for every 2 and 3 PMU set), so I used the rank test as the check
+rather than the definition. Tests: on case14 the ILP lists exactly the
+five 4-PMU sets best_placements finds; on case57 its placement pins all
+113 states and no PMU can be dropped. Both seen failing with the trafos
+left out of A, and the first with the cut at <= k (it keeps returning
+the same set).
+
+placement_ilp.py, about 2 min, nearly all of it the enumeration with
+500 cuts on the big cases:
+
+| case | buses | branches | PMUs | placements of that size |
+|---|---|---|---|---|
+| IEEE 14 | 14 | 20 | 4 | 5 |
+| IEEE 30 | 30 | 41 | 10 | 500+ |
+| IEEE 57 | 57 | 80 | 17 | 93 |
+| IEEE 118 | 118 | 186 | 32 | 500+ |
+| IEEE 300 | 300 | 411 | 87 | 500+ |
+
+A single solve takes 0.01-0.02 s on each. Each first placement passes
+the rank test, with every PMU needed.
+
+Source for the counts: Theodorakatos, Manousakis and Korres, "Optimal
+PMU Placement Using Nonlinear Programming" (arXiv:1507.05258, OPT-i
+conference proceedings), Table 3 has 4, 10, 17, 32, 87 for both their ILP and
+NLP, and Table 1 has the same branch counts as pandapower's cases (20,
+41, 80, 186, 411), so the networks match. I copied their Table 4
+bintprog placements into the script and checked the lists against the
+scraped table; all five pass our rank test. Their 300 bus case is
+renumbered 1..300, and since their set pins everything with our
+0-based ppc order + 1, the orders agree. pandapower's case30 and
+case_ieee30 give the same 10; the script uses
+case_ieee30.
+
+case57 having exactly 93 minimum placements was a surprise; the paper
+only says there are several. Did not try to confirm it another way.
+
+Not done: zero injections in the program. The usual linear forms for it
+are not exact for the rank test (the 3-PMU case14 answer comes from the
+rank search), so that wants checking against best_placements before
+trusting it on larger cases.
