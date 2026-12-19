@@ -293,13 +293,16 @@ def ilp_placements(net, max_solutions=1, zero_injection=False):
     condition for that block of Ybus to have full column rank for all but
     special values of the admittances (structural rank). So this is the
     rank test of `best_placements` with `zero_injection`, short of such
-    coincidences.
+    coincidences. `zero_injection` may also be a list of buses, to choose
+    the zero injection buses instead of taking `zero_injection_buses`.
     """
     A = coverage_matrix(net)
     n_buses = len(A)
     pairs = []
+    if zero_injection is True:
+        zero_injection = zero_injection_buses(net)
     if zero_injection:
-        for k in zero_injection_buses(net):
+        for k in zero_injection:
             pairs.extend((k, i) for i in np.flatnonzero(A[k]))
     n_z = len(pairs)
     # columns: x (one per bus), then z (one per zero injection pair)
