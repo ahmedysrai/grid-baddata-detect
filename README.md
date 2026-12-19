@@ -50,8 +50,9 @@ branch outage (figures/placement_pmu_loss.png, about 45 seconds).
 `python experiments/placement_ilp.py` solves the placement as an integer
 program, which runs on larger cases: 4, 10, 17, 32 and 87 current PMUs
 for the IEEE 14, 30, 57, 118 and 300 bus cases, matching the published
-counts, each placement checked with the rank test (figures/placement_ilp.png,
-about 2 minutes).
+counts, each placement checked with the rank test. With the zero injection
+buses as a matching constraint the counts drop to 3, 7, 11, 29 and 70
+(figures/placement_ilp.png, about 3.5 minutes).
 
 `python experiments/zero_injection_attack.py` runs the one attack those
 three PMUs leave open, on the angle and |V| of bus 8, through the

@@ -161,7 +161,7 @@ outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 115 tests, about 2 min
+pytest                                        # 117 tests, about 2 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/stealthy_attack.py         # about 5 min
@@ -170,7 +170,7 @@ python experiments/pmu_placement.py           # about 10 s
 python experiments/placement_load.py          # about 10 s
 python experiments/placement_n1.py            # about 1 min
 python experiments/placement_pmu_loss.py      # about 45 s
-python experiments/placement_ilp.py           # about 2 min
+python experiments/placement_ilp.py           # about 3.5 min
 python experiments/zero_injection_attack.py   # about 5 min
 python experiments/security_index.py          # about 2 min
 python experiments/protection.py              # about 20 min
@@ -280,9 +280,31 @@ placement in each case pins every state in the rank test on the AC
 Jacobian, and dropping any one of its PMUs leaves a state open. The
 bintprog placements in the paper's Table 4 pass the same rank test on
 pandapower's cases, which also shows that their 1..N bus numbering of
-the 300 bus case is pandapower's order. The program has no zero
-injection constraint yet, so the 3-PMU case14 answer still comes from
-the rank search.
+the 300 bus case is pandapower's order.
+
+Zero injections go into the program as a matching. Each zero injection
+bus k gives one complex equation, Ybus_k V = 0, over k and its
+neighbours. A 0-1 variable z_ki says that equation is used to find
+V_i; a bus is seen when a PMU covers it or some z_ki = 1, and each
+equation is used for at most one bus. A set of buses no PMU sees can be
+solved from the zero injection equations exactly when their block of
+Ybus has full column rank, and for all but special admittance values
+that is the same as a matching between those buses and the equations,
+so this stays the rank test rather than a rule of thumb. On case14 it
+gives {2, 6, 9} and nothing else, as the brute force does. With
+pandapower's zero injection buses (6, 15, 8 and 61 on IEEE 30, 57, 118
+and 300) the counts drop to 7, 11, 29 and 70, and the first 50
+placements on each pass the rank test with the zero injection rows
+added, every PMU needed. pandapower's case118 has shunts on buses 5 and
+37, so it does not list them as zero injection; counting them too gives
+28. Summing the coverage counts over each zero injection group instead
+(at least |S_k| - 1 per group, the way Gou, IEEE Trans. Power Syst.
+23(3), 2008, writes his one case14 constraint, applied group by group)
+is exact on case14 but not past it. It asks 7, 13, 30 and 72 PMUs on
+IEEE 30, 57, 118 and 300, and of the first 50 placements on each only
+47, 4, 39 and none pin every state: a bus seen twice makes up for a
+neighbour seen not at all, and overlapping groups each ask for their
+own count, which is why it can be both too many and not enough.
 
 The bus 8 direction that {2, 6, 9} leaves open without the constraint,
 run through the AC estimator (zero_injection_attack.py, 50 draws): with
@@ -436,5 +458,5 @@ removed (NOTES 2026-12-17).
   formulation that does not rely on big-M might get through.
 - Estimation, attacks and the security index run on case14 only. PMU
   placement also runs on the IEEE 30, 57, 118 and 300 bus cases through
-  the integer program, but only for full PMU coverage: zero injections,
-  branch outages and PMU loss are still brute force on case14.
+  the integer program, with or without zero injections; branch outages
+  and PMU loss are still brute force on case14.

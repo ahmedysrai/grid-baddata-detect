@@ -1231,3 +1231,55 @@ Not done: zero injections in the program. The usual linear forms for it
 are not exact for the rank test (the 3-PMU case14 answer comes from the
 rank search), so that wants checking against best_placements before
 trusting it on larger cases.
+
+## 2026-12-19
+
+Zero injections in the placement integer program, the "not done" from
+yesterday. Written as a matching: z_ki = 1 when zero injection bus k's
+equation (Ybus_k V = 0, over k and its neighbours) is the one used for
+V_i, each bus needs a PMU or some z_ki, each equation used at most
+once. The unseen buses are solvable from those equations when their
+block of Ybus has full column rank, which for generic admittances is
+the same as such a matching existing (structural rank). So it should
+agree with the rank test except at coincidences.
+
+Checked against brute force on case14 first: {2, 6, 9} only, same as
+best_placements(3, zero_injection=True). Taking out the "at most once"
+row lets the program return extra 3-PMU sets ({2, 6, 9} plus others,
+e.g. {2, 10, 13} 1-based) that the rank test rejects, and the case57
+test fails as well. Taking the z columns out of the coverage rows
+gives 4 PMUs. Two tests, 117 now.
+
+placement_ilp.py with the zero injection buses pandapower finds
+(nothing but branches on the bus):
+
+| case | ZI buses | PMUs | placements | first 50 pass rank test |
+|---|---|---|---|---|
+| IEEE 14 | 1 | 3 | 1 | 1 of 1 |
+| IEEE 30 | 6 | 7 | 110 | 50 |
+| IEEE 57 | 15 | 11 | 12 | 12 of 12 |
+| IEEE 118 | 8 | 29 | 359 | 50 |
+| IEEE 300 | 61 | 70 | 500+ | 50 |
+
+Every PMU needed in each first placement (rank test with ZI rows).
+Solves 0.01-0.06 s. Brute force can't confirm the counts are minimal
+past case14; the rank test only shows each placement works and can't
+lose a PMU.
+
+case118 has 8 here, not the 10 often listed (5, 9, 30, 37, 38, 63, 64,
+68, 71, 81), because pandapower's case has shunts on 5 and 37 (40 and
+25 Mvar). Passing all 10 gives 28. I haven't read a source that gives
+the ZI counts for the bigger cases, so these are ours only.
+
+Comparison: Gou's letter (IEEE TPWRS 23(3) 2008, 1525-1526, read on a
+scribd copy) handles the case14 zero injection with one constraint
+over the coverage counts at buses 4, 7, 8, 9. Read group by group on
+the other cases (sum of A x over S_k >= |S_k| - 1, buses outside every
+group need 1): 7, 13, 30, 72 PMUs on 30/57/118/300, and of the first 50
+placements 47, 4, 39, 0 pass the rank test. Too many where groups
+overlap (36, 37, 40 on case57, each group wants its own count), too few
+where a bus covered twice stands in for an uncovered one. His letter
+only shows case14, so this is my reading of it carried over, not a
+claim about his method on those cases.
+
+Run time 3.5 min, up from 2, mostly the rank checks on case300.
