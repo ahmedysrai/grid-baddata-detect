@@ -271,7 +271,7 @@ def coverage_matrix(net):
     return A
 
 
-def ilp_placements(net, max_solutions=1):
+def ilp_placements(net, max_solutions=1, zero_injection=False):
     """Fewest current PMUs that fix every bus voltage, as a 0-1 integer
     program: minimise sum(x) subject to A x >= 1, with A from
     `coverage_matrix`.
@@ -283,29 +283,56 @@ def ilp_placements(net, max_solutions=1):
     sum(x over its buses) <= k - 1 and the program solved again, up to
     `max_solutions` placements of the same size. Returns (k, list of bus
     tuples).
+
+    With `zero_injection`, each zero injection bus k gives one more
+    equation, Ybus_k V = 0, over k and its neighbours S_k. A binary z_ki
+    for each i in S_k says that equation is the one used for V_i, so bus i
+    needs (A x)_i + sum_k z_ki >= 1, and each equation is used at most
+    once: sum_i z_ki <= 1. The z_ki = 1 pairs are then a matching between
+    the buses no PMU sees and the zero injection equations, which is the
+    condition for that block of Ybus to have full column rank for all but
+    special values of the admittances (structural rank). So this is the
+    rank test of `best_placements` with `zero_injection`, short of such
+    coincidences.
     """
     A = coverage_matrix(net)
     n_buses = len(A)
-    cons = [LinearConstraint(A, 1, np.inf)]
+    pairs = []
+    if zero_injection:
+        for k in zero_injection_buses(net):
+            pairs.extend((k, i) for i in np.flatnonzero(A[k]))
+    n_z = len(pairs)
+    # columns: x (one per bus), then z (one per zero injection pair)
+    seen = np.hstack([A, np.zeros((n_buses, n_z), dtype=int)])
+    for col, (_, i) in enumerate(pairs):
+        seen[i, n_buses + col] = 1
+    cons = [LinearConstraint(seen, 1, np.inf)]
+    zi = sorted({k for k, _ in pairs})
+    if zi:
+        once = np.zeros((len(zi), n_buses + n_z))
+        for col, (k, _) in enumerate(pairs):
+            once[zi.index(k), n_buses + col] = 1
+        cons.append(LinearConstraint(once, -np.inf, 1))
+    cost = np.concatenate([np.ones(n_buses), np.zeros(n_z)])
     found, size = [], None
     while len(found) < max_solutions:
         out = milp(
-            np.ones(n_buses),
+            cost,
             constraints=cons,
-            integrality=np.ones(n_buses),
+            integrality=np.ones(n_buses + n_z),
             bounds=Bounds(0, 1),
         )
         if out.status == 2:  # no placement of this size left
             break
         if not out.success:
             raise RuntimeError(f"MILP failed: {out.message}")
-        buses = tuple(int(b) for b in np.flatnonzero(out.x > 0.5))
+        buses = tuple(int(b) for b in np.flatnonzero(out.x[:n_buses] > 0.5))
         if size is None:
             size = len(buses)
         elif len(buses) > size:
             break
         found.append(buses)
-        cut = np.zeros(n_buses)
+        cut = np.zeros(n_buses + n_z)
         cut[list(buses)] = 1
         cons.append(LinearConstraint(cut, -np.inf, size - 1))
     return size, found

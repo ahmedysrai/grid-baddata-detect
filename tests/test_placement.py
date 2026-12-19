@@ -282,3 +282,30 @@ def test_ilp_placement_pins_every_state_on_case57():
     for drop in buses:
         rest = [b for b in buses if b != drop]
         assert not pinned_states(pmu_jacobian(net, rest), n_states).all()
+
+
+def test_ilp_with_zero_injection_matches_the_rank_search_on_case14(case14_pf):
+    # bus 7 is the only zero injection; brute force gives {2, 6, 9} alone
+    best, brute = best_placements(case14_pf, 3, zero_injection=True)
+    assert best == N_STATES
+    size, found = ilp_placements(case14_pf, max_solutions=50, zero_injection=True)
+    assert size == 3
+    assert found == brute == [ieee_to_ppc((2, 6, 9))]
+
+
+def test_ilp_with_zero_injection_pins_every_state_on_case57():
+    # 15 zero injection buses, some next to each other (36, 37 and 40)
+    net = pn.case57()
+    pp.runpp(net, numba=False)
+    zi = zero_injection_jacobian(net, zero_injection_buses(net))
+    size, (buses,) = ilp_placements(net, zero_injection=True)
+    assert size < 17  # 17 without the zero injections
+    n_states = 2 * len(net.bus) - 1
+
+    def pins_all(placement):
+        H = np.vstack([pmu_jacobian(net, placement), zi])
+        return pinned_states(H, n_states).all()
+
+    assert pins_all(buses)
+    for drop in buses:
+        assert not pins_all([b for b in buses if b != drop])
