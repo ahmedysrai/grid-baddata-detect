@@ -1283,3 +1283,64 @@ only shows case14, so this is my reading of it carried over, not a
 claim about his method on those cases.
 
 Run time 3.5 min, up from 2, mostly the rank checks on case300.
+
+## 2026-12-20
+
+Branch outages and a lost PMU in the placement integer program, the
+last placement items that were case14 brute force only. Outages: each
+outage net adds its own A x >= 1 rows, and with zero injections its
+own z block, because which equation serves which bus can change once a
+branch is open. Lost PMU: A x >= 2, which on the topological rule is
+exactly "still covered with any one PMU gone". With zero injections
+that isn't enough (a bus seen twice by PMUs still needs the matching
+to hold with each PMU removed), so redundancy > 1 with ZI raises.
+
+Checked against brute force on case14 first, all exact:
+
+- outages, no ZI: 7 PMUs, the same 6 placements as robust_placements
+- outages, ZI: 7 PMUs, the same 20
+- lost PMU, no ZI: 9 PMUs, the same 8 as pmu_loss_placements
+- both, no ZI: all 14 buses, the one placement brute force gives
+
+Breaks tried: building only the base net's rows (3 tests fail), A x >=
+1 in place of redundancy (loss test fails), z only for the base net
+(ZI outage test fails, gives the 6 no-ZI sets). 4 new tests.
+
+First run on all five cases died for memory on case300: 411 branches,
+322 outages that keep it connected, each with about 280 z columns, as
+dense rows. Switched the constraint matrices to scipy sparse. Also
+outage_cases now takes solve=False: the program reads only
+in_service, and 6 of the case57 outages have no power flow solution
+at the base load, which raised LoadflowNotConverged. One more test
+(same outage list and same program either way on case14), 123 now.
+
+placement_ilp_n1.py, fewest current PMUs:
+
+| case | outages | base | PMU loss | branch outage | with ZI | both |
+|---|---|---|---|---|---|---|
+| IEEE 14 | 19 | 4 | 9 | 7 | 7 | 14 |
+| IEEE 30 | 38 | 10 | 21 | 15 | 10 | 30 |
+| IEEE 57 | 79 | 17 | 33 | 27 | 18 | 55 |
+| IEEE 118 | 177 | 32 | 68 | 55 | 52 | 111 |
+| IEEE 300 | 322 | 87 | 202 | 120 | 94 | 272 |
+
+Solves 0.01-0.8 s, 3.5 s for case300 outages with ZI. Rank test on
+the AC Jacobian: each PMU loss placement still pins every state with
+any one PMU dropped (base power flow), and each branch outage
+placement pins every state in every outage that converges (73 of 79 on
+case57, 306 of 322 on case300, all on the rest).
+
+The ZI help with outages is uneven: none on case14, 15 -> 10 on
+case30, 27 -> 18 on case57, only 55 -> 52 on case118 (8 ZI buses
+there). Both at once is every bus on 14 and 30, for the two-link bus
+reason in the case14 write-up.
+
+Sources: Krishna and Rosalina (EJEE 19, 2017, 357-366, iieta copy)
+use the same A x >= 2 for a lost PMU, but only report it with zero
+injections, which this doesn't do, and their case57 list has 28 buses
+under a count of 26. Aminifar et al. (TPWRS 25(1), 2010) have the full
+table (Table IV) but the readable copy shows it as an image only, and
+they use zero injections in every column. So the larger counts are
+ours, backed by the rank checks above, not by a published table.
+
+Run time about 2 min 45 s, mostly the rank checks on case300.

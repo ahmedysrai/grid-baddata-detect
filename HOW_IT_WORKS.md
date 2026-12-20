@@ -161,7 +161,7 @@ outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 117 tests, about 2 min
+pytest                                        # 123 tests, about 2 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/stealthy_attack.py         # about 5 min
@@ -171,6 +171,7 @@ python experiments/placement_load.py          # about 10 s
 python experiments/placement_n1.py            # about 1 min
 python experiments/placement_pmu_loss.py      # about 45 s
 python experiments/placement_ilp.py           # about 3.5 min
+python experiments/placement_ilp_n1.py        # about 3 min
 python experiments/zero_injection_attack.py   # about 5 min
 python experiments/security_index.py          # about 2 min
 python experiments/protection.py              # about 20 min
@@ -305,6 +306,37 @@ IEEE 30, 57, 118 and 300, and of the first 50 placements on each only
 47, 4, 39 and none pin every state: a bus seen twice makes up for a
 neighbour seen not at all, and overlapping groups each ask for their
 own count, which is why it can be both too many and not enough.
+
+Branch outages and a lost PMU go into the same program
+(placement_ilp_n1.py). Each outage that keeps the network connected
+adds its own coverage rows, from the network with that branch open, and
+with zero injections its own z, since the matching can change with the
+topology. Losing any one PMU asks for every bus to be seen twice, A x
+>= 2; with zero injections that is not enough (the matching would have
+to hold with each PMU taken out in turn), so the program refuses the
+two together. On case14 it lists exactly the placements the brute force
+searches above find: the 6 and 20 seven-PMU sets for branch outages
+without and with bus 7, the 8 nine-PMU sets for a lost PMU, and all 14
+buses for both at once without the zero injection. On the larger cases:
+
+| case | base | PMU loss | branch outage | with ZI | both |
+|---|---|---|---|---|---|
+| IEEE 14 | 4 | 9 | 7 | 7 | 14 |
+| IEEE 30 | 10 | 21 | 15 | 10 | 30 |
+| IEEE 57 | 17 | 33 | 27 | 18 | 55 |
+| IEEE 118 | 32 | 68 | 55 | 52 | 111 |
+| IEEE 300 | 87 | 202 | 120 | 94 | 272 |
+
+Each solve takes under a second, 3.5 s for case300 outages with zero
+injections (322 outages, each with its own z). The first PMU loss
+placement in each case still pins every state in the rank test with any
+one PMU dropped, and the first branch outage placement pins every state
+in every outage whose power flow converges (6 of 79 on case57 and 16 of
+322 on case300 have no solution at the base load, so those are only
+covered by the topological rule). Both at once needs nearly every bus,
+for the reason given above for case14. These counts are ours only: the
+published contingency tables I found either use zero injections
+throughout or give the tables as images I could not read.
 
 The bus 8 direction that {2, 6, 9} leaves open without the constraint,
 run through the AC estimator (zero_injection_attack.py, 50 draws): with
@@ -458,5 +490,6 @@ removed (NOTES 2026-12-17).
   formulation that does not rely on big-M might get through.
 - Estimation, attacks and the security index run on case14 only. PMU
   placement also runs on the IEEE 30, 57, 118 and 300 bus cases through
-  the integer program, with or without zero injections; branch outages
-  and PMU loss are still brute force on case14.
+  the integer program, with or without zero injections, and with branch
+  outages or a lost PMU. A lost PMU with zero injections is still brute
+  force on case14.
