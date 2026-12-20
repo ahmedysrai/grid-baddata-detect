@@ -271,7 +271,9 @@ def coverage_matrix(net):
     return A
 
 
-def ilp_placements(net, max_solutions=1, zero_injection=False):
+def ilp_placements(
+    net, max_solutions=1, zero_injection=False, outages=(), redundancy=1
+):
     """Fewest current PMUs that fix every bus voltage, as a 0-1 integer
     program: minimise sum(x) subject to A x >= 1, with A from
     `coverage_matrix`.
@@ -295,34 +297,56 @@ def ilp_placements(net, max_solutions=1, zero_injection=False):
     rank test of `best_placements` with `zero_injection`, short of such
     coincidences. `zero_injection` may also be a list of buses, to choose
     the zero injection buses instead of taking `zero_injection_buses`.
+
+    `outages` is a list of copies of `net` with a branch out of service,
+    such as the nets from `outage_cases`. The same x must see every bus in
+    each of them as well, so each adds its own A x >= 1 rows, and with
+    zero injections its own z, since the matching can differ from one
+    topology to the next. This is the integer form of `robust_placements`.
+
+    `redundancy` = 2 asks for every bus to be seen by two PMUs, A x >= 2,
+    so losing any one PMU still leaves every bus seen: the integer form of
+    `pmu_loss_placements`. With zero injections that is not enough (the
+    matching would have to hold with each PMU removed in turn), so the
+    two can't be combined here.
     """
-    A = coverage_matrix(net)
-    n_buses = len(A)
-    pairs = []
+    if redundancy < 1:
+        raise ValueError(f"redundancy must be at least 1, got {redundancy}")
+    if redundancy > 1 and zero_injection:
+        raise ValueError("redundancy above 1 does not cover zero injections")
+    n_buses = len(net.bus)
     if zero_injection is True:
         zero_injection = zero_injection_buses(net)
-    if zero_injection:
-        for k in zero_injection:
+    blocks = []  # per network: (A, list of (zero injection bus, bus) pairs)
+    for each in [net, *outages]:
+        A = coverage_matrix(each)
+        pairs = []
+        for k in zero_injection or ():
             pairs.extend((k, i) for i in np.flatnonzero(A[k]))
-    n_z = len(pairs)
-    # columns: x (one per bus), then z (one per zero injection pair)
-    seen = np.hstack([A, np.zeros((n_buses, n_z), dtype=int)])
-    for col, (_, i) in enumerate(pairs):
-        seen[i, n_buses + col] = 1
-    cons = [LinearConstraint(seen, 1, np.inf)]
-    zi = sorted({k for k, _ in pairs})
-    if zi:
-        once = np.zeros((len(zi), n_buses + n_z))
-        for col, (k, _) in enumerate(pairs):
-            once[zi.index(k), n_buses + col] = 1
-        cons.append(LinearConstraint(once, -np.inf, 1))
-    cost = np.concatenate([np.ones(n_buses), np.zeros(n_z)])
+        blocks.append((A, pairs))
+    n_vars = n_buses + sum(len(p) for _, p in blocks)
+    cons, col = [], n_buses
+    # columns: x (one per bus), then each network's z in turn
+    for A, pairs in blocks:
+        seen = np.zeros((n_buses, n_vars))
+        seen[:, :n_buses] = A
+        zi = sorted({k for k, _ in pairs})
+        once = np.zeros((len(zi), n_vars))
+        for k, i in pairs:
+            seen[i, col] = 1
+            once[zi.index(k), col] = 1
+            col += 1
+        cons.append(LinearConstraint(seen, redundancy, np.inf))
+        if zi:
+            cons.append(LinearConstraint(once, -np.inf, 1))
+    cost = np.zeros(n_vars)
+    cost[:n_buses] = 1
     found, size = [], None
     while len(found) < max_solutions:
         out = milp(
             cost,
             constraints=cons,
-            integrality=np.ones(n_buses + n_z),
+            integrality=np.ones(n_vars),
             bounds=Bounds(0, 1),
         )
         if out.status == 2:  # no placement of this size left
@@ -335,7 +359,7 @@ def ilp_placements(net, max_solutions=1, zero_injection=False):
         elif len(buses) > size:
             break
         found.append(buses)
-        cut = np.zeros(n_buses + n_z)
+        cut = np.zeros(n_vars)
         cut[list(buses)] = 1
         cons.append(LinearConstraint(cut, -np.inf, size - 1))
     return size, found

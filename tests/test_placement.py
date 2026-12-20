@@ -309,3 +309,37 @@ def test_ilp_with_zero_injection_pins_every_state_on_case57():
     assert pins_all(buses)
     for drop in buses:
         assert not pins_all([b for b in buses if b != drop])
+
+
+@pytest.mark.parametrize("zero_injection, count", [(False, 6), (True, 20)])
+def test_ilp_with_outages_matches_the_outage_search(
+    case14_pf, outages, zero_injection, count
+):
+    # seven PMUs either way on case14: bus 7 does not save one once any
+    # branch can be lost, but it does let 14 more seven-PMU sets through
+    nets = [case14_pf] + [n for _, _, n in outages]
+    size, found = ilp_placements(
+        case14_pf,
+        max_solutions=50,
+        zero_injection=zero_injection,
+        outages=nets[1:],
+    )
+    brute = robust_placements(nets, 7, zero_injection=zero_injection)
+    assert size == 7 and len(found) == count
+    assert sorted(found) == sorted(brute)
+
+
+def test_ilp_with_redundancy_matches_the_pmu_loss_search(case14_pf, outages):
+    size, found = ilp_placements(case14_pf, max_solutions=50, redundancy=2)
+    assert size == 9
+    assert sorted(found) == sorted(pmu_loss_placements([case14_pf], 9))
+    # a branch and a PMU together: without bus 7 as zero injection every
+    # bus needs a PMU (13 with it, see the brute force test above)
+    nets = [n for _, _, n in outages]
+    size, found = ilp_placements(case14_pf, 50, outages=nets, redundancy=2)
+    assert found == [tuple(range(14))]
+
+
+def test_ilp_refuses_redundancy_with_zero_injection(case14_pf):
+    with pytest.raises(ValueError, match="zero injection"):
+        ilp_placements(case14_pf, zero_injection=True, redundancy=2)
