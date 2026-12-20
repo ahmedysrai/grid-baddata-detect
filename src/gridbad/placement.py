@@ -41,6 +41,7 @@ import pandapower.topology as top
 from pandapower.pypower.makeYbus import makeYbus
 from scipy.linalg import null_space
 from scipy.optimize import Bounds, LinearConstraint, milp
+from scipy.sparse import coo_array
 
 PMU_MODELS = ("angle", "phasor", "currents")
 
@@ -188,11 +189,15 @@ def best_placements(net, n_pmus, model="currents", zero_injection=False):
     return best, found
 
 
-def outage_cases(net):
+def outage_cases(net, solve=True):
     """Every single branch outage (line or transformer) that leaves `net`
     connected, as a list of (kind, index, net with that branch out of
     service and the power flow solved again). A branch whose loss islands a
     bus is left out: the islanded bus has no state to estimate.
+
+    `solve=False` skips the power flow, for `ilp_placements`, which only
+    reads the topology. On case57 some outages have no power flow solution
+    at the base load.
 
     pandapower keeps an out of service branch in the ppc with status 0, and
     makeYbus drops it, so PMU current rows for it come out as zero.
@@ -204,7 +209,8 @@ def outage_cases(net):
             getattr(out, kind).loc[idx, "in_service"] = False
             if nx.number_connected_components(top.create_nxgraph(out)) > 1:
                 continue
-            pp.runpp(out, numba=False)
+            if solve:
+                pp.runpp(out, numba=False)
             cases.append((kind, idx, out))
     return cases
 
@@ -325,20 +331,23 @@ def ilp_placements(
             pairs.extend((k, i) for i in np.flatnonzero(A[k]))
         blocks.append((A, pairs))
     n_vars = n_buses + sum(len(p) for _, p in blocks)
+    # columns: x (one per bus), then each network's z in turn. Sparse, as
+    # case300 has 411 outages, each with its own z.
     cons, col = [], n_buses
-    # columns: x (one per bus), then each network's z in turn
     for A, pairs in blocks:
-        seen = np.zeros((n_buses, n_vars))
-        seen[:, :n_buses] = A
+        z_cols = np.arange(col, col + len(pairs))
+        col += len(pairs)
+        a_rows, a_cols = np.nonzero(A)
+        rows = np.concatenate([a_rows, [i for _, i in pairs]])
+        cols = np.concatenate([a_cols, z_cols])
+        seen = coo_array((np.ones(len(rows)), (rows, cols)), (n_buses, n_vars))
+        cons.append(LinearConstraint(seen.tocsr(), redundancy, np.inf))
         zi = sorted({k for k, _ in pairs})
-        once = np.zeros((len(zi), n_vars))
-        for k, i in pairs:
-            seen[i, col] = 1
-            once[zi.index(k), col] = 1
-            col += 1
-        cons.append(LinearConstraint(seen, redundancy, np.inf))
         if zi:
-            cons.append(LinearConstraint(once, -np.inf, 1))
+            once_rows = [zi.index(k) for k, _ in pairs]
+            shape = (len(zi), n_vars)
+            once = coo_array((np.ones(len(pairs)), (once_rows, z_cols)), shape)
+            cons.append(LinearConstraint(once.tocsr(), -np.inf, 1))
     cost = np.zeros(n_vars)
     cost[:n_buses] = 1
     found, size = [], None

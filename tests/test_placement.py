@@ -343,3 +343,14 @@ def test_ilp_with_redundancy_matches_the_pmu_loss_search(case14_pf, outages):
 def test_ilp_refuses_redundancy_with_zero_injection(case14_pf):
     with pytest.raises(ValueError, match="zero injection"):
         ilp_placements(case14_pf, zero_injection=True, redundancy=2)
+
+
+def test_unsolved_outages_give_the_same_program(case14_pf, outages):
+    # the integer program reads only in_service, so the power flow per
+    # outage can be skipped (it fails for some outages on case57)
+    unsolved = outage_cases(case14_pf, solve=False)
+    assert [(k, i) for k, i, _ in unsolved] == [(k, i) for k, i, _ in outages]
+    nets = [n for _, _, n in unsolved]
+    assert ilp_placements(case14_pf, 50, outages=nets) == ilp_placements(
+        case14_pf, 50, outages=[n for _, _, n in outages]
+    )
