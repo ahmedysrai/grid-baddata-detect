@@ -312,24 +312,38 @@ def ilp_placements(
 
     `redundancy` = 2 asks for every bus to be seen by two PMUs, A x >= 2,
     so losing any one PMU still leaves every bus seen: the integer form of
-    `pmu_loss_placements`. With zero injections that is not enough (the
-    matching would have to hold with each PMU removed in turn), so the
-    two can't be combined here.
+    `pmu_loss_placements`. With zero injections that is not enough, as the
+    matching has to hold with each PMU removed in turn. So there each bus
+    j gets a block of its own: A with column j zeroed, and its own z. The
+    block is written for every bus, not only the chosen ones, since with
+    x_j = 0 it is the same as the block with nothing lost. That is n_buses
+    times the z of `redundancy` = 1, and n_buses times again with
+    `outages`. Losing two or more PMUs with zero injections is not
+    covered.
     """
     if redundancy < 1:
         raise ValueError(f"redundancy must be at least 1, got {redundancy}")
-    if redundancy > 1 and zero_injection:
-        raise ValueError("redundancy above 1 does not cover zero injections")
+    if redundancy > 2 and zero_injection:
+        raise ValueError("redundancy above 2 does not cover zero injections")
     n_buses = len(net.bus)
     if zero_injection is True:
         zero_injection = zero_injection_buses(net)
-    blocks = []  # per network: (A, list of (zero injection bus, bus) pairs)
+    lost = [None]
+    if zero_injection and redundancy == 2:
+        lost += list(range(n_buses))
+        redundancy = 1
+    blocks = []  # per network and lost PMU: (A, (zero injection bus, bus) pairs)
     for each in [net, *outages]:
         A = coverage_matrix(each)
         pairs = []
         for k in zero_injection or ():
             pairs.extend((k, i) for i in np.flatnonzero(A[k]))
-        blocks.append((A, pairs))
+        for j in lost:
+            A_j = A
+            if j is not None:
+                A_j = A.copy()
+                A_j[:, j] = 0
+            blocks.append((A_j, pairs))
     n_vars = n_buses + sum(len(p) for _, p in blocks)
     # columns: x (one per bus), then each network's z in turn. Sparse, as
     # case300 has 411 outages, each with its own z.

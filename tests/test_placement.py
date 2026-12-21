@@ -340,9 +340,27 @@ def test_ilp_with_redundancy_matches_the_pmu_loss_search(case14_pf, outages):
     assert found == [tuple(range(14))]
 
 
-def test_ilp_refuses_redundancy_with_zero_injection(case14_pf):
+def test_ilp_with_redundancy_and_zero_injection_matches_the_search(case14_pf, outages):
+    # seven PMUs, the four sets of the brute force test above. A x >= 2
+    # with the base z gives eight, and the loss blocks without column j
+    # zeroed give three, the base answer.
+    size, found = ilp_placements(
+        case14_pf, max_solutions=50, zero_injection=True, redundancy=2
+    )
+    brute = pmu_loss_placements([case14_pf], 7, zero_injection=True)
+    assert size == 7 and len(found) == 4
+    assert sorted(found) == sorted(brute)
+    nets = [n for _, _, n in outages]
+    size, found = ilp_placements(
+        case14_pf, 50, zero_injection=True, outages=nets, redundancy=2
+    )
+    expected = pmu_loss_placements([case14_pf, *nets], 13, zero_injection=True)
+    assert size == 13 and sorted(found) == sorted(expected)
+
+
+def test_ilp_refuses_losing_two_pmus_with_zero_injection(case14_pf):
     with pytest.raises(ValueError, match="zero injection"):
-        ilp_placements(case14_pf, zero_injection=True, redundancy=2)
+        ilp_placements(case14_pf, zero_injection=True, redundancy=3)
 
 
 def test_unsolved_outages_give_the_same_program(case14_pf, outages):
