@@ -55,9 +55,10 @@ buses as a matching constraint the counts drop to 3, 7, 11, 29 and 70
 (figures/placement_ilp.png, about 3.5 minutes).
 `python experiments/placement_ilp_n1.py` adds branch outages and a lost
 PMU to the same program: surviving any one lost PMU takes 9, 21, 33, 68
-and 202 PMUs on those cases, any single branch outage 7, 15, 27, 55 and
-120, each first placement checked with the rank test
-(figures/placement_ilp_n1.png, about 3 minutes).
+and 202 PMUs on those cases (7, 14, 22, 63 and 158 with the zero
+injection buses), any single branch outage 7, 15, 27, 55 and 120, each
+first placement checked with the rank test (figures/placement_ilp_n1.png,
+about 5 minutes).
 
 `python experiments/zero_injection_attack.py` runs the one attack those
 three PMUs leave open, on the angle and |V| of bus 8, through the

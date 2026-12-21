@@ -1344,3 +1344,60 @@ they use zero injections in every column. So the larger counts are
 ours, backed by the rank checks above, not by a published table.
 
 Run time about 2 min 45 s, mostly the rank checks on case300.
+
+## 2026-12-21
+
+A lost PMU with zero injections in the placement integer program, the
+one placement case left as case14 brute force. A x >= 2 does not do
+it: a bus seen by two PMUs is fine, but a bus that leans on a zero
+injection equation needs the matching to still work once some PMU is
+gone, and that is a different matching per lost PMU. So for each bus j
+the program gets a copy of the coverage rows with column j zeroed, plus
+its own z block and its own at-most-once rows. Written for every j, not
+only chosen buses: with x_j = 0 that copy is the same as the base
+block, so it costs nothing in the answer, only in size (n_buses copies
+of z). Losing two PMUs with ZI would need a copy per pair, so
+redundancy > 2 with ZI still raises.
+
+case14 against brute force, both exact:
+
+- lost PMU, ZI: 7 PMUs, the same 4 sets as pmu_loss_placements. Patel
+  et al.'s published set (2, 4, 5, 6, 9, 10, 13) is one of them.
+- lost PMU and branch outage, ZI: 13 PMUs, the same 2 sets (all but
+  bus 7 or bus 8).
+
+Breaks tried: no per-bus copies, so A x >= 2 with the base z: 8 PMUs,
+test fails. Copies without column j zeroed: 3 PMUs, the base answer,
+test fails. Test count 123 -> 124 (the old "refuses redundancy with
+ZI" test is now one for redundancy 3).
+
+placement_ilp_n1.py with the new column, fewest current PMUs for a lost
+PMU:
+
+| case | no ZI | ZI | ZI buses |
+|---|---|---|---|
+| IEEE 14 | 9 | 7 | 1 |
+| IEEE 30 | 21 | 14 | 6 |
+| IEEE 57 | 33 | 22 | 15 |
+| IEEE 118 | 68 | 63 | 8 |
+| IEEE 300 | 202 | 158 | 61 |
+
+Rank test on the AC Jacobian with the ZI rows: each first placement
+still pins every state with any one PMU dropped. As a check that the
+test can say no, the base ZI placement on case14 (2, 6, 9 in IEEE
+numbers) fails it, and the 7-PMU ZI set fails it without the ZI rows.
+
+Solve times: case300 with ZI 11 s alone, 13 s inside the full script;
+the rest under half a second. The script is now about 4 min 40 s (was
+2 min 45 s); case300 outage-with-ZI solve went from 3.5 s to 7.5 s in
+this run with nothing changed on that path, so that one moves with load
+on the machine.
+
+As with the outage counts, the larger numbers are ours only. Krishna
+and Rosalina (2017) report a lost PMU with ZI but their case57 list
+doesn't match their own count (noted 2026-12-20), so I haven't compared
+against it.
+
+Not done: outages and a lost PMU together with ZI on the larger cases.
+That is outages x buses copies of z, about 21000 on case118 and 97000 on
+case300, so it's left to case14.
