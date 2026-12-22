@@ -161,7 +161,7 @@ outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 124 tests, about 2 min
+pytest                                        # 132 tests, about 2 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/stealthy_attack.py         # about 5 min
@@ -171,7 +171,8 @@ python experiments/placement_load.py          # about 10 s
 python experiments/placement_n1.py            # about 1 min
 python experiments/placement_pmu_loss.py      # about 45 s
 python experiments/placement_ilp.py           # about 3.5 min
-python experiments/placement_ilp_n1.py        # about 3 min
+python experiments/placement_ilp_n1.py        # about 5 min
+python experiments/placement_channel_loss.py  # about 1.5 min
 python experiments/zero_injection_attack.py   # about 5 min
 python experiments/security_index.py          # about 2 min
 python experiments/protection.py              # about 20 min
@@ -342,6 +343,26 @@ for the reason given above for case14. These counts are ours only: the
 published contingency tables I found either use zero injections
 throughout or give the tables as images I could not read.
 
+A PMU can also lose one branch current and keep its voltage phasor and
+its other currents (placement_channel_loss.py). A bus with a PMU of its
+own is then still measured, and any other bus needs two channels that
+reach it, from two neighbours or over two parallel circuits:
+$2 x_i + \sum_j n_{ij} x_j \ge 2$, with $n_{ij}$ the number of branches
+between i and j. Without zero injections that is the rule for losing the
+branch itself, with one difference: a branch whose loss splits the
+network is left out of the outage sweep, but its current channel can
+still fail. So a bus on a single branch needs a PMU of its own. On
+case14 only two of the six seven-PMU sets that cover every branch outage
+pass, the two with a PMU on bus 8. With the bus 7 zero injection all 20
+of the outage sets also survive a lost channel, as bus 7's equation
+stands in for the 7-8 current. The counts are 7, 16, 28, 59 and 167 on
+IEEE 14, 30, 57, 118 and 300, against 7, 15, 27, 55 and 120 for a branch
+outage and 9, 21, 33, 68 and 202 for a lost PMU. The gap on case300 comes
+from the 89 of its 411 branches that split the network; with those put
+back in, the outage program gives the lost channel count on all five
+cases. The first placement on each passes the rank test with every
+channel taken out in turn.
+
 The bus 8 direction that {2, 6, 9} leaves open without the constraint,
 run through the AC estimator (zero_injection_attack.py, 50 draws): with
 the bus 7 zero injection both tests catch every draw from 1 deg or 0.02
@@ -481,8 +502,9 @@ removed (NOTES 2026-12-17).
   tables, so it needs net.bus indexed 0..N-1 in ppc order. It raises
   ValueError for any other net rather than guess a mapping.
 - The N-1 sweeps use one operating point per outage and treat a lost PMU
-  as losing all its rows. A PMU that loses one current channel but keeps
-  its voltage phasor is not modelled.
+  as losing all its rows. A lost current channel is run with zero
+  injections on case14 only, by brute force; a PMU that loses its voltage
+  phasor but keeps its currents is not modelled.
 - The security index runs on the decoupled model, DC for P and Q-V at
   a flat start for Q and |V|, one side at a time. In that model an
   angle shift moves no Q meter, which is not true on the AC model, so

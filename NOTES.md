@@ -1401,3 +1401,58 @@ against it.
 Not done: outages and a lost PMU together with ZI on the larger cases.
 That is outages x buses copies of z, about 21000 on case118 and 97000 on
 case300, so it's left to case14.
+
+## 2026-12-22
+
+One lost current channel: the PMU keeps its voltage phasor and its other
+currents. It was on the limits list as not modelled. No zero injections in
+the integer program: 2 x_i + sum_j n_ij x_j >= 2, n_ij counting parallel
+circuits.
+
+experiments/placement_channel_loss.py, case14 placements that pin every
+state after any one channel is lost:
+
+```
+PMUs         4    5    6    7    8    9
+without ZI   0    0    0    2   44  161
+with ZI      0    0    0   20  154  364
+```
+
+The two are {1, 3, 6, 8, 9, 10, 13} and {1, 3, 6, 8, 9, 11, 13}, the ones
+with a PMU on bus 8 among the six that cover every branch outage. The
+other four have it on bus 7 and see bus 8 through one current. The outage
+sweep never tests that, because opening 7-8 islands bus 8. With ZI all 20
+outage sets survive a lost channel too.
+
+{2, 6, 9} + ZI loses states on 8 of its 12 channels: 1-2, 2-3, the three
+from bus 6 to 11, 12 and 13, 9-10, 9-14 and 7-9. Same 8 branches as in the
+outage sweep.
+
+Fewest PMUs, no ZI:
+
+| case | base | branch outage | lost channel | lost PMU | branches that split the network |
+|---|---|---|---|---|---|
+| IEEE 14 | 4 | 7 | 7 | 9 | 1 |
+| IEEE 30 | 10 | 15 | 16 | 21 | 3 |
+| IEEE 57 | 17 | 27 | 28 | 33 | 1 |
+| IEEE 118 | 32 | 55 | 59 | 68 | 9 |
+| IEEE 300 | 87 | 120 | 167 | 202 | 89 |
+
+Solving the outage program with the splitting branches put back in gives
+the lost channel count on all five, so those branches are the whole
+difference.
+
+First try at the rank check did a null space per channel, about 2 s each
+on case118 with 210 channels. Now one QR: without rows D the matrix keeps
+full column rank when I - Q_D Q_D' is nonsingular. Smallest eigenvalue on
+the placements above and on the base ones: at most 2e-15 for a channel
+that matters, at least 3.8e-7 (case300) for one that doesn't, so PIN_TOL =
+1e-8 separates them, with less room on case300 than on the rest (9e-3 on
+case14). A test checks it against the null space per channel on case14.
+
+Breaks tried: no weight 2 on the own PMU, parallel circuits counted once
+(only the doubled 7-8 transformer test sees that), and no channels
+checked. All fail.
+
+Not done: ZI in the integer program for a lost channel (a z block per
+channel), and a lost voltage phasor with the currents kept.

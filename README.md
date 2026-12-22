@@ -58,7 +58,10 @@ PMU to the same program: surviving any one lost PMU takes 9, 21, 33, 68
 and 202 PMUs on those cases (7, 14, 22, 63 and 158 with the zero
 injection buses), any single branch outage 7, 15, 27, 55 and 120, each
 first placement checked with the rank test (figures/placement_ilp_n1.png,
-about 5 minutes).
+about 5 minutes). `python experiments/placement_channel_loss.py` does the
+same for a PMU that loses one branch current and keeps the rest, which
+takes 7, 16, 28, 59 and 167 (figures/placement_channel_loss.png, about
+1.5 minutes).
 
 `python experiments/zero_injection_attack.py` runs the one attack those
 three PMUs leave open, on the angle and |V| of bus 8, through the
