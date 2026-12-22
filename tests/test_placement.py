@@ -10,12 +10,14 @@ from pandapower.toolbox import reindex_buses
 from gridbad.measurements import full_measurement_set, load_measurements
 from gridbad.placement import (
     best_placements,
+    channel_loss_placements,
     ilp_placements,
     outage_cases,
     pinned_states,
     pmu_jacobian,
     pmu_loss_placements,
     robust_placements,
+    survives_channel_loss,
     zero_injection_buses,
     zero_injection_jacobian,
 )
@@ -372,3 +374,73 @@ def test_unsolved_outages_give_the_same_program(case14_pf, outages):
     assert ilp_placements(case14_pf, 50, outages=nets) == ilp_placements(
         case14_pf, 50, outages=[n for _, _, n in outages]
     )
+
+
+@pytest.mark.parametrize("zero_injection", [False, True])
+def test_channel_loss_matches_a_null_space_per_channel(case14_pf, zero_injection):
+    H_zi = zero_injection_jacobian(case14_pf, [6] if zero_injection else [])
+
+    def direct(buses):
+        for k in buses:
+            rest = [pmu_jacobian(case14_pf, [b]) for b in buses if b != k]
+            own = pmu_jacobian(case14_pf, [k])
+            for row in range(2, len(own), 2):
+                left = np.delete(own, [row, row + 1], axis=0)
+                H = np.vstack([*rest, left, H_zi])
+                if not pinned_states(H, N_STATES).all():
+                    return False
+        return True
+
+    found = robust_placements([case14_pf], 7, zero_injection=zero_injection)
+    sets = found[::10]
+    expected = [direct(b) for b in sets]
+    assert [survives_channel_loss(case14_pf, b, zero_injection) for b in sets] == (
+        expected
+    )
+    kept = channel_loss_placements(case14_pf, 7, zero_injection)
+    assert len(kept) == (20 if zero_injection else 2)
+    assert all(direct(b) for b in kept)
+
+
+def test_channel_loss_without_zero_injection_needs_a_pmu_on_bus_8(case14_pf):
+    # Bus 8 (7 here) has one branch, so no second channel can reach it.
+    # The outage sweep skips that branch, as its loss islands the bus.
+    found = channel_loss_placements(case14_pf, 7)
+    outage_sets = [n for _, _, n in outage_cases(case14_pf)]
+    covers = robust_placements([case14_pf, *outage_sets], 7)
+    assert len(found) == 2 and len(covers) == 6
+    assert found == [f for f in covers if 7 in f]
+    assert channel_loss_placements(case14_pf, 6) == []
+
+
+def test_ilp_with_channel_loss_matches_the_search(case14_pf):
+    size, found = ilp_placements(case14_pf, 50, channel_loss=True)
+    assert size == 7
+    assert sorted(found) == channel_loss_placements(case14_pf, 7)
+
+
+def test_ilp_channel_loss_placement_passes_the_rank_test_on_case57():
+    net = pn.case57()
+    pp.runpp(net, numba=False)
+    size, (buses,) = ilp_placements(net, channel_loss=True)
+    assert size == 28
+    assert survives_channel_loss(net, buses)
+    for b in buses:
+        assert not survives_channel_loss(net, [k for k in buses if k != b])
+
+
+def test_a_second_circuit_covers_a_lost_channel(case14_pf):
+    # double the transformer to bus 8 and a PMU on bus 7 reaches it twice,
+    # so the sets with a PMU on 7 count as well as those on 8
+    net = copy.deepcopy(case14_pf)
+    (leaf,) = net.trafo.index[net.trafo.lv_bus.eq(7) | net.trafo.hv_bus.eq(7)]
+    net.trafo.loc[net.trafo.index.max() + 1] = net.trafo.loc[leaf]
+    pp.runpp(net, numba=False)
+    size, found = ilp_placements(net, 50, channel_loss=True)
+    assert size == 7 and len(found) == 6
+    assert sorted(found) == channel_loss_placements(net, 7)
+
+
+def test_ilp_refuses_channel_loss_with_zero_injection(case14_pf):
+    with pytest.raises(ValueError, match="zero injections"):
+        ilp_placements(case14_pf, zero_injection=True, channel_loss=True)

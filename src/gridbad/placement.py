@@ -262,23 +262,78 @@ def pmu_loss_placements(nets, n_pmus, model="currents", zero_injection=False):
     ]
 
 
+def _channel_loss_ok(pmu_rows, H_zi):
+    # A lost channel takes two rows, D, out of H = QR. What is left has full
+    # column rank when I - Q_D Q_D' is nonsingular, Q_D being those rows of
+    # Q, so one QR serves every channel instead of a null space each.
+    H = np.vstack([*pmu_rows, H_zi])
+    if not pinned_states(H, H.shape[1]).all():
+        return False
+    Q = np.linalg.qr(H)[0]
+    start = 0
+    for block in pmu_rows:
+        # two rows for the voltage phasor, then two per channel
+        for row in range(start + 2, start + len(block), 2):
+            Q_D = Q[row : row + 2]
+            if np.linalg.eigvalsh(np.eye(2) - Q_D @ Q_D.T)[0] < PIN_TOL:
+                return False
+        start += len(block)
+    return True
+
+
+def survives_channel_loss(net, buses, zero_injection=False):
+    """True when current PMUs on `buses` still pin every state after any one
+    of them loses any one of its current channels, with its voltage phasor
+    and other currents kept.
+    """
+    zi = zero_injection_buses(net) if zero_injection else []
+    rows = [pmu_jacobian(net, [b]) for b in buses]
+    return _channel_loss_ok(rows, zero_injection_jacobian(net, zi))
+
+
+def channel_loss_placements(net, n_pmus, zero_injection=False):
+    """Placements of `n_pmus` current PMUs that pass `survives_channel_loss`,
+    by brute force over every subset of buses.
+    """
+    zi = zero_injection_buses(net) if zero_injection else []
+    H_zi = zero_injection_jacobian(net, zi)
+    rows = {b: pmu_jacobian(net, [b]) for b in net.bus.index}
+    return [
+        buses
+        for buses in combinations(net.bus.index, n_pmus)
+        if _channel_loss_ok([rows[b] for b in buses], H_zi)
+    ]
+
+
+def branch_counts(net):
+    """N with N[i, j] = number of in-service lines and transformers between
+    buses i and j, so parallel circuits count one each.
+    """
+    N = np.zeros((len(net.bus), len(net.bus)), dtype=int)
+    for kind, a, b in (("line", "from_bus", "to_bus"), ("trafo", "hv_bus", "lv_bus")):
+        branches = getattr(net, kind)
+        branches = branches[branches.in_service]
+        for i, j in branches[[a, b]].to_numpy():
+            N[i, j] += 1
+            N[j, i] += 1
+    return N
+
+
 def coverage_matrix(net):
     """A with A[i, j] = 1 when bus j is bus i or one of its neighbours over
     an in-service line or transformer, so a current PMU on bus j fixes the
     voltage at bus i.
     """
-    n_buses = len(net.bus)
-    A = np.eye(n_buses, dtype=int)
-    for kind, a, b in (("line", "from_bus", "to_bus"), ("trafo", "hv_bus", "lv_bus")):
-        branches = getattr(net, kind)
-        branches = branches[branches.in_service]
-        for i, j in branches[[a, b]].to_numpy():
-            A[i, j] = A[j, i] = 1
-    return A
+    return ((np.eye(len(net.bus)) + branch_counts(net)) > 0).astype(int)
 
 
 def ilp_placements(
-    net, max_solutions=1, zero_injection=False, outages=(), redundancy=1
+    net,
+    max_solutions=1,
+    zero_injection=False,
+    outages=(),
+    redundancy=1,
+    channel_loss=False,
 ):
     """Fewest current PMUs that fix every bus voltage, as a 0-1 integer
     program: minimise sum(x) subject to A x >= 1, with A from
@@ -320,11 +375,19 @@ def ilp_placements(
     times the z of `redundancy` = 1, and n_buses times again with
     `outages`. Losing two or more PMUs with zero injections is not
     covered.
+
+    `channel_loss` asks for every bus to stay seen when one PMU loses one
+    current channel, the integer form of `channel_loss_placements`. A PMU
+    on bus i still measures V_i, and otherwise bus i needs two channels
+    that reach it: 2 x_i + sum_j n_ij x_j >= 2, with n_ij the number of
+    branches between i and j. Not covered with zero injections.
     """
     if redundancy < 1:
         raise ValueError(f"redundancy must be at least 1, got {redundancy}")
     if redundancy > 2 and zero_injection:
         raise ValueError("redundancy above 2 does not cover zero injections")
+    if channel_loss and zero_injection:
+        raise ValueError("channel_loss does not cover zero injections")
     n_buses = len(net.bus)
     if zero_injection is True:
         zero_injection = zero_injection_buses(net)
@@ -362,6 +425,10 @@ def ilp_placements(
             shape = (len(zi), n_vars)
             once = coo_array((np.ones(len(pairs)), (once_rows, z_cols)), shape)
             cons.append(LinearConstraint(once.tocsr(), -np.inf, 1))
+    if channel_loss:
+        for each in [net, *outages]:
+            reach = 2 * np.eye(n_buses) + branch_counts(each)
+            cons.append(LinearConstraint(coo_array(reach).tocsr(), 2, np.inf))
     cost = np.zeros(n_vars)
     cost[:n_buses] = 1
     found, size = [], None
