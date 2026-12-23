@@ -1,4 +1,5 @@
-"""Uncertainty on a flag rate estimated from a fixed number of noise draws.
+"""Flag rates of the two bad data tests: what the linearised model predicts,
+and the uncertainty on a rate estimated from a fixed number of noise draws.
 
 The experiments report the fraction of draws in which a test fired. With
 50 draws that fraction moves by several hundredths between seeds, so a
@@ -6,7 +7,8 @@ rate of 0.10 next to a clean rate of 0.08 says nothing on its own.
 """
 
 import numpy as np
-from scipy.stats import norm
+from scipy.optimize import brentq
+from scipy.stats import ncx2, norm
 
 
 def wilson_interval(k, n, confidence=0.95):
@@ -51,3 +53,42 @@ def format_rate(k, n):
     """'k/n as 0.12 (0.06-0.24)': the rate and its 95% Wilson interval."""
     lo, hi = wilson_interval(k, n)
     return f"{k / n:.2f} ({lo:.2f}-{hi:.2f})"
+
+
+def chi2_flag_rate(s_ii, k, dof, threshold):
+    """Probability that J(x) > threshold with an error of k std devs on one
+    measurement whose residual sensitivity is s_ii.
+
+    With r = S e, a fixed error b adds b^T S^T R^-1 S b to J, and because
+    S^T R^-1 S = R^-1 S for WLS that is k^2 S_ii. So J is noncentral
+    chi-square with m - n degrees of freedom and noncentrality k^2 S_ii.
+    """
+    return ncx2.sf(threshold, dof, np.square(k) * np.asarray(s_ii, dtype=float))
+
+
+def residual_flag_rate(s_ii, k, threshold):
+    """Probability that the normalised residual of the measurement in error
+    is above threshold. Its mean moves by k sqrt(S_ii) and its variance
+    stays 1.
+
+    The LNR test fires on any of the m residuals, so this is a lower bound
+    on its flag rate. At k = 0 it is the false alarm rate of one residual.
+    """
+    shift = k * np.sqrt(np.asarray(s_ii, dtype=float))
+    return norm.sf(threshold - shift) + norm.cdf(-threshold - shift)
+
+
+def half_rate_errors(s_ii, dof, chi2_thr, rn_thr):
+    """Error size, in std devs, that each test flags half the time:
+    (chi-square, own normalised residual). Both go as 1 / sqrt(S_ii), so
+    their ratio is the same for every measurement.
+    """
+
+    def excess(shift, rate, *args):
+        return rate(1.0, shift, *args) - 0.5
+
+    top = 10.0 * (np.sqrt(chi2_thr) + rn_thr)
+    chi = brentq(excess, 0.0, top, args=(chi2_flag_rate, dof, chi2_thr))
+    own = brentq(excess, 0.0, top, args=(residual_flag_rate, rn_thr))
+    root = np.sqrt(np.asarray(s_ii, dtype=float))
+    return chi / root, own / root
