@@ -1456,3 +1456,69 @@ checked. All fail.
 
 Not done: ZI in the integer program for a lost channel (a z block per
 channel), and a lost voltage phasor with the currents kept.
+
+## 2026-12-23
+
+Detection rates at other loads, which was on the limits list as not run.
+Before sweeping I wrote down what the linear model says (gridbad.rates).
+With r = S e and an error of k sd on meter i:
+
+- J is noncentral chi-square, m - n dof, noncentrality k^2 S_ii;
+- the meter's own r_N moves by k sqrt(S_ii), variance still 1.
+
+Against the 2026-11-21 table (base load, measured in brackets):
+
+```
+                           k = 2        k = 4        k = 6        k = 8       k = 10
+P injection, bus 4   chi2  0.06 (0.06)  0.12 (0.08)  0.24 (0.17)  0.47 (0.47)  0.74 (0.72)
+                     LNR   0.01 (0.04)  0.10 (0.17)  0.41 (0.47)  0.80 (0.81)  0.97 (0.95)
+Q flow, line 2-3     chi2  0.10 (0.06)  0.34 (0.29)  0.79 (0.73)  0.99 (0.96)  1.00 (1.00)
+                     LNR   0.06 (0.07)  0.61 (0.56)  0.98 (0.97)  1.00 (1.00)  1.00 (1.00)
+V magnitude, bus 14  chi2  0.09 (0.04)  0.32 (0.30)  0.77 (0.79)  0.98 (0.98)  1.00 (1.00)
+                     LNR   0.05 (0.06)  0.58 (0.64)  0.98 (0.98)  1.00 (1.00)  1.00 (1.00)
+```
+
+The LNR prediction only counts the bad meter's own residual, so it is low
+on bus 4 at small k, where some other residual can fire first. The
+measured chi-square rates used 74.1 as the threshold and the prediction
+73.3, which is part of why they sit a bit under it.
+
+The error flagged half the time goes as 1 / sqrt(S_ii) for both tests, so
+chi-square needs 1.278 times what LNR needs on every meter. That explains
+the lead from 2026-11-21: 0.278 x 3.70 = 1.0 sd on the flow and 0.278 x
+6.44 = 1.8 sd on bus 4 (read off the sweep: 1.2 and 2).
+
+experiments/detection_load.py, chi-square / LNR error in sd flagged half
+the time, and the largest change over all 82 meters:
+
+```
+scale   P inj, bus 4   Q flow 2-3    |V| bus 14   largest change
+ 0.50    8.26 / 6.46   4.74 / 3.70   4.81 / 3.76   +1.5% P bus 3
+ 0.75    8.25 / 6.45   4.73 / 3.70   4.82 / 3.77   +0.8% P bus 3
+ 1.00    8.23 / 6.44   4.73 / 3.70   4.82 / 3.77   -
+ 1.25    8.22 / 6.43   4.73 / 3.70   4.83 / 3.78   -0.8% P bus 3
+ 1.50    8.21 / 6.42   4.73 / 3.70   4.84 / 3.79   +1.8% Q bus 3
+ 2.00    8.17 / 6.39   4.74 / 3.71   4.86 / 3.80   +4.2% Q bus 3
+```
+
+Hardest meters at the base load are all injections at well connected
+buses: P 4 (S_ii 0.282), Q 4, P 6, P 2, Q 6, P 9 (0.318).
+
+Estimator check with those errors, 200 draws, same noise at each scale.
+Flagged, chi-square / LNR, 0.5 predicted (0.49 to 0.51 at scale 2):
+
+```
+scale   no error      P inj, bus 4   Q flow 2-3    |V| bus 14
+ 0.5    0.04 / 0.04   0.46 / 0.52    0.47 / 0.54   0.47 / 0.52
+ 1      0.04 / 0.04   0.47 / 0.56    0.48 / 0.56   0.47 / 0.52
+ 2      0.04 / 0.04   0.48 / 0.56    0.47 / 0.55   0.46 / 0.50
+```
+
+Every 95% interval (about +-0.07) contains the prediction.
+
+A 40-draw run took 84 s, over half of it in create_measurement.
+Loading the table once per scale and writing only the values in gives the
+same counts in 42 s; the 200-draw run takes 2 min 25 s on four processes.
+
+Not done: loads that change shape rather than scale, and meter noise that
+grows with the reading.

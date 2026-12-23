@@ -18,6 +18,11 @@ python experiments/gross_error.py
 for a range of error sizes and plots how often each test fires, with both
 thresholds set to 5% false alarms on a separate set of clean draws
 (figures/detection_rate.png, about 17 minutes).
+`python experiments/detection_load.py` predicts those rates from the
+residual sensitivity of each meter and repeats them with all loads and
+generation scaled from 0.5 to 2 times the base case. The error a test
+catches half the time changes by at most 4.2% on any meter
+(figures/detection_load.png, about 2.5 minutes).
 
 `python experiments/stealthy_attack.py` shifts the estimated angle of bus
 14 through 10 meters without either test noticing, and compares that with

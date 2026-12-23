@@ -131,9 +131,9 @@ injection buses make it harder, which the bus 7 result here agrees with.
 ## What is simulated, and where that flatters the method
 
 The whole project is simulation based. The estimation experiments use one
-operating point of case14, with the case's standard loads; only the
-placement count has been repeated at other loads and with single branch
-outages.
+operating point of case14, with the case's standard loads. The gross error
+rates and the placement count have been repeated at other loads, and the
+placement count also with single branch outages.
 
 - Meter noise is independent Gaussian with fixed standard deviations:
   0.004 pu for |V| and 1 MW or 1 Mvar for powers. The |V| value is the
@@ -161,9 +161,10 @@ outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 132 tests, about 2 min
+pytest                                        # 136 tests, about 2 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
+python experiments/detection_load.py          # about 2.5 min
 python experiments/stealthy_attack.py         # about 5 min
 python experiments/pmu_check.py               # about 7 min
 python experiments/pmu_placement.py           # about 10 s
@@ -197,6 +198,25 @@ Gross errors, at matched 5% false alarm rates, 200 noise draws
 than chi-square on a line flow and a |V| meter, and about 2 sd sooner on
 the bus 4 injection. At 8 sd on bus 4, LNR flags 0.81 of draws and
 chi-square 0.47.
+
+Those rates follow from $S_{ii}$ (gridbad.rates). With $r = Se$, an error
+of $k$ sd on meter $i$ makes J noncentral chi-square with noncentrality
+$k^2 S_{ii}$ and moves the meter's own normalised residual by
+$k \sqrt{S_{ii}}$. So the error a test flags half the time goes as
+$1 / \sqrt{S_{ii}}$, and with these thresholds chi-square needs 1.28 times
+the error LNR does on every meter: 4.73 against 3.70 sd on the line 2-3
+flow, 8.23 against 6.44 on the bus 4 injection. That is why the gap in sd
+is widest on bus 4. The LNR figure counts only the residual of the bad
+meter, so it is a little low at small errors, where others also fire.
+
+The load barely enters (detection_load.py). With every load and generator
+scaled from 0.5 to 2 times the base case, the error flagged half the time
+changes by at most 4.2% on any of the 82 meters (Q injection at bus 3, at
+scale 2). Run through the estimator at scales 0.5, 1 and 2 with errors of
+that size, 200 draws each, the tests flag 0.46 to 0.56 of draws and all 18
+intervals contain the predicted rate. The meter noise is the same number
+of MW at every load here. Noise that grew with the reading would change
+what one sd is worth.
 
 Stealthy attack on the bus 14 angle, 50 draws (stealthy_attack.py): it
 touches 10 meters. The exact AC attack is flagged at the clean rate (0.02,
@@ -484,11 +504,10 @@ removed (NOTES 2026-12-17).
 
 - The SCADA power noise level needs a source before the detection rates mean
   anything outside this setup.
-- One operating point for the estimation runs. The placement counts hold
-  from 0.5 to 2 times the base load (uniform scaling only, so no change in
-  the shape of the dispatch), which is what a rank result on a meshed
-  network would lead you to expect; the detection rates at other loads
-  have not been run.
+- One operating point for the attack and identification runs. The gross
+  error rates and the placement counts hold from 0.5 to 2 times the base
+  load, but that is uniform scaling only, so no change in the shape of the
+  dispatch.
 - Current PMUs in the estimator need current angle rows in h(x), which
   pandapower does not have. With them the {2, 6, 9} result could be run as
   an AC attack instead of a rank test.
