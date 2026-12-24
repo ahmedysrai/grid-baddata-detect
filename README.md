@@ -23,6 +23,11 @@ residual sensitivity of each meter and repeats them with all loads and
 generation scaled from 0.5 to 2 times the base case. The error a test
 catches half the time changes by at most 4.2% on any meter
 (figures/detection_load.png, about 2.5 minutes).
+`python experiments/detection_noise.py` lets the meter noise grow with
+the reading. If the estimator still assumes 1 MW everywhere, noise that
+grows by 2% of the reading makes both tests fire on about 60% of clean
+data; weights computed from the readings bring that back to about 5%
+(figures/detection_noise.png, about 50 seconds).
 
 `python experiments/stealthy_attack.py` shifts the estimated angle of bus
 14 through 10 meters without either test noticing, and compares that with

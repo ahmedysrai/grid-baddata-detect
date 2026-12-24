@@ -161,10 +161,11 @@ placement count also with single branch outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 136 tests, about 2 min
+pytest                                        # 139 tests, about 2.5 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/detection_load.py          # about 2.5 min
+python experiments/detection_noise.py         # about 50 s
 python experiments/stealthy_attack.py         # about 5 min
 python experiments/pmu_check.py               # about 7 min
 python experiments/pmu_placement.py           # about 10 s
@@ -215,8 +216,26 @@ changes by at most 4.2% on any of the 82 meters (Q injection at bus 3, at
 scale 2). Run through the estimator at scales 0.5, 1 and 2 with errors of
 that size, 200 draws each, the tests flag 0.46 to 0.56 of draws and all 18
 intervals contain the predicted rate. The meter noise is the same number
-of MW at every load here. Noise that grew with the reading would change
-what one sd is worth.
+of MW at every load here.
+
+Noise that grows with the reading does change things, through the weights
+(detection_noise.py). There a P or Q meter reading z MW has a std dev of
+$\sqrt{1 + (pz)^2}$ MW. If the estimator keeps assuming 1 MW, $r = Se$
+still holds but J is a weighted sum of chi-squares and the normalised
+residuals spread by more than 1. At p = 2% the chi-square and LNR tests
+fire on 0.59 and 0.61 of clean draws at the base load, and on 0.98 and
+0.97 at twice the load, where they were set for 0.05. At the base load
+1% already gives 0.18 and 0.20. Most of it comes from two meters, the
+bus 1 injection and the line 1-2 flow, which read 232 and 157 MW and
+whose normalised residuals have a std dev of 3.8 and 3.5. Raising the
+LNR threshold until the false alarms are back at 5% takes 7.75 instead
+of 3.42, so every other meter pays for those two: at p = 2% the bus 14
+|V| error flagged half the time goes from 0.015 to 0.034 pu, and the
+median meter needs 2.2 times the error it would with the right weights.
+With the weights computed from the noisy reading by the same formula,
+which an operator can do, both tests fire on 0.03 to 0.04 of 200 clean
+draws in all three cases run through the estimator, with 0.05 inside
+every interval.
 
 Stealthy attack on the bus 14 angle, 50 draws (stealthy_attack.py): it
 touches 10 meters. The exact AC attack is flagged at the clean rate (0.02,
@@ -503,7 +522,9 @@ removed (NOTES 2026-12-17).
 ## Limits and next steps
 
 - The SCADA power noise level needs a source before the detection rates mean
-  anything outside this setup.
+  anything outside this setup. That goes for the share that grows with
+  the reading too: detection_noise.py sweeps it from 0 to 5%, and only
+  the clean false alarm rates of that sweep went through the estimator.
 - One operating point for the attack and identification runs. The gross
   error rates and the placement counts hold from 0.5 to 2 times the base
   load, but that is uniform scaling only, so no change in the shape of the

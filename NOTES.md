@@ -1522,3 +1522,86 @@ same counts in 42 s; the 200-draw run takes 2 min 25 s on four processes.
 
 Not done: loads that change shape rather than scale, and meter noise that
 grows with the reading.
+
+## 2026-12-24
+
+Meter noise that grows with the reading, left over from yesterday. P and Q
+meters get a std dev of sqrt(1 + (p z)^2) MW, |V| stays at 0.004 pu. The
+1 MW floor is there because case14 has injections that read zero. No
+instrument spec found for p. Cooper, Bretas, Meyn and Bretas
+(arXiv:2212.09987, section III) take 1% of the reading as the usual
+practice, so p runs from 0 to 5%.
+
+With the right weights nothing new happens. The interesting case is an
+estimator that still assumes 1 MW. r = S e holds for any weights, so
+cov(r) = S R_true S^T gives the mean of J and the spread of each r_N, and
+the flag rates come from 50000 draws of S e
+(experiments/detection_noise.py, flat weights, no bad data):
+
+```
+scale   p      mean J   chi-square     LNR   thresholds for 5%
+  0.5  0.0%      55.0      0.050     0.048     73.3 / 3.41
+  0.5  0.5%      55.4      0.054     0.050     73.8 / 3.42
+  0.5  1.0%      56.7      0.070     0.066     75.5 / 3.51
+  0.5  2.0%      61.8      0.175     0.198     84.4 / 4.34
+  0.5  3.0%      70.3      0.370     0.403    101.9 / 5.88
+  0.5  5.0%      97.6      0.764     0.754    166.8 / 9.32
+  1.0  0.0%      55.0      0.050     0.050     73.3 / 3.42
+  1.0  0.5%      56.7      0.072     0.069     75.6 / 3.52
+  1.0  1.0%      61.9      0.176     0.203     84.6 / 4.38
+  1.0  2.0%      82.7      0.589     0.612    131.3 / 7.75
+  1.0  3.0%     117.4      0.869     0.858    217.6 / 11.35
+  1.0  5.0%     228.3      0.992     0.986    488.8 / 18.58
+  2.0  0.0%      55.0      0.050     0.049     73.3 / 3.42
+  2.0  0.5%      63.1      0.204     0.233     86.8 / 4.63
+  2.0  1.0%      87.4      0.648     0.653    142.2 / 8.30
+  2.0  2.0%     184.7      0.981     0.967    386.7 / 16.28
+  2.0  3.0%     346.8      0.999     0.998    793.8 / 24.19
+  2.0  5.0%     865.6      1.000     1.000   2086.8 / 40.07
+```
+
+Std dev of r_N at p = 2%, base load: P bus 1 3.76, P line 1-2 3.53, P bus 2
+1.99, P line 1-5 1.97, P bus 3 1.82. So it is the slack bus and the line
+out of it that set the LNR threshold for everyone.
+
+LNR error flagged half the time once both weightings give 5% false alarms,
+flat / true weights, base load:
+
+```
+   p    P inj, bus 4 (MW)   Q flow 2-3 (Mvar)   |V| bus 14 (1e-3 pu)   median ratio
+ 0.5%       6.6 / 6.7           3.8 / 3.7            15.5 / 15.1           1.03
+ 1.0%       8.2 / 7.3           4.7 / 3.7            19.3 / 15.1           1.27
+ 2.0%      14.6 / 9.0           8.4 / 3.7            34.2 / 15.1           2.23
+ 3.0%      21.4 / 11.0         12.3 / 3.8            50.1 / 15.1           3.22
+ 5.0%      35.0 / 15.4         20.1 / 3.9            82.0 / 15.2           5.06
+```
+
+From 2% up only P bus 1 and P line 1-2 need less with flat weights
+(ratio 0.65), because those weights trust them too much.
+
+```
+estimator, 200 clean draws, seed 0: flagged (95% interval)
+p = 2%, scale 1.0; flat predicted 0.59 / 0.61
+  flat     chi-square 0.63 (0.56-0.69), LNR 0.70 (0.63-0.76)
+  true     chi-square 0.04 (0.02-0.08), LNR 0.04 (0.02-0.08)
+  reading  chi-square 0.04 (0.02-0.07), LNR 0.04 (0.02-0.07)
+p = 2%, scale 2.0; flat predicted 0.98 / 0.97
+  flat     chi-square 0.97 (0.94-0.99), LNR 0.96 (0.93-0.98)
+  true     chi-square 0.04 (0.02-0.08), LNR 0.04 (0.02-0.08)
+  reading  chi-square 0.04 (0.02-0.08), LNR 0.04 (0.02-0.08)
+p = 5%, scale 1.0; flat predicted 0.99 / 0.99
+  flat     chi-square 0.99 (0.96-1.00), LNR 0.98 (0.95-0.99)
+  true     chi-square 0.04 (0.02-0.07), LNR 0.04 (0.02-0.07)
+  reading  chi-square 0.04 (0.02-0.07), LNR 0.03 (0.01-0.06)
+```
+
+Flat LNR at 2% and scale 1 came out at 0.70 with 0.61 predicted, outside
+the interval. Reran that case with 1000 draws and seed 1: chi-square 0.58
+(0.55-0.61), LNR 0.61 (0.58-0.64), so the first one was the draw and not
+the linear model.
+
+"reading" weights use the noisy value in the formula and do as well as the
+true ones.
+
+Not done: errors run through the estimator with this noise (only the clean
+rates were), and loads that change shape.
