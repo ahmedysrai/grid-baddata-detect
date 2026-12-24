@@ -48,6 +48,13 @@ def sensitivity_diagonal(res):
     return 1.0 - w * hgh
 
 
+def sensitivity_matrix(res):
+    """S = I - H G^-1 H^T R^-1, the matrix in r = S e, in z's order."""
+    w = 1.0 / res.std**2
+    G = res.H.T @ (w[:, None] * res.H)
+    return np.eye(res.n_meas) - res.H @ np.linalg.solve(G, res.H.T * w)
+
+
 def normalised_residuals(res):
     """|r_i| / sqrt(Omega_ii), NaN for critical measurements."""
     s_ii = sensitivity_diagonal(res)

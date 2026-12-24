@@ -10,6 +10,8 @@ import numpy as np
 from scipy.optimize import brentq
 from scipy.stats import ncx2, norm
 
+from gridbad.residuals import CRITICAL_TOL, sensitivity_matrix
+
 
 def wilson_interval(k, n, confidence=0.95):
     """Wilson score interval for a binomial proportion k / n.
@@ -92,3 +94,32 @@ def half_rate_errors(s_ii, dof, chi2_thr, rn_thr):
     own = brentq(excess, 0.0, top, args=(residual_flag_rate, rn_thr))
     root = np.sqrt(np.asarray(s_ii, dtype=float))
     return chi / root, own / root
+
+
+def mismatched_noise(res, true_std):
+    """What the residuals do when the meters have std devs `true_std` (per
+    unit, in the order of z) and the estimator was weighted with `res.std`.
+
+    Returns the mean of J(x) and the std dev of every normalised residual.
+    r = S e holds for any weights, so cov(r) = S R_true S^T. With the right
+    weights the mean is m - n and every std dev is 1. NaN for critical
+    measurements.
+    """
+    S = sensitivity_matrix(res)
+    var_r = np.square(S) @ np.square(true_std)
+    s_ii = np.diag(S).copy()
+    s_ii[s_ii <= CRITICAL_TOL] = np.nan
+    scaled = var_r / res.std**2
+    return float(scaled.sum()), np.sqrt(scaled / s_ii)
+
+
+def sample_clean_tests(res, true_std, n, rng):
+    """J(x) and the largest normalised residual for n draws of r = S e with
+    e ~ N(0, true_std^2) and no bad data. J is then a weighted sum of
+    chi-squares with no closed form for its tail, hence the draws.
+    """
+    S = sensitivity_matrix(res)
+    ok = np.diag(S) > CRITICAL_TOL
+    r = (rng.standard_normal((n, res.n_meas)) * true_std) @ S.T / res.std
+    rn = np.abs(r[:, ok]) / np.sqrt(np.diag(S)[ok])
+    return np.sum(r**2, axis=1), rn.max(axis=1)

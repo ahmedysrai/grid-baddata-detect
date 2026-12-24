@@ -4,6 +4,7 @@ Values are taken from a solved power flow, so the true state is known and
 every error in z is one we put there ourselves.
 """
 
+import numpy as np
 import pandapower as pp
 import pandas as pd
 
@@ -72,6 +73,18 @@ def add_noise(meas, rng):
     out = meas.copy()
     out["value"] = out.value + rng.standard_normal(len(out)) * out.std_dev
     return out
+
+
+def growing_power_std(meas, fraction):
+    """Std devs in which the P and Q rows grow with the reading:
+    sqrt(std_dev^2 + (fraction * value)^2). Voltage rows keep theirs.
+
+    The constant part stays because fraction * value alone would give a
+    meter that reads zero, such as an injection at a bus with no load, no
+    error at all and an infinite weight.
+    """
+    power = meas.meas_type.isin(["p", "q"])
+    return meas.std_dev.where(~power, np.hypot(meas.std_dev, fraction * meas.value))
 
 
 def load_measurements(net, meas):

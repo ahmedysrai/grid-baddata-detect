@@ -2,19 +2,29 @@ import copy
 
 import numpy as np
 import pytest
-from scipy.stats import binomtest
+from scipy.stats import binomtest, norm
 
 from gridbad.chi2 import chi2_threshold
-from gridbad.measurements import full_measurement_set, load_measurements
+from gridbad.measurements import (
+    full_measurement_set,
+    growing_power_std,
+    load_measurements,
+)
 from gridbad.rates import (
     chi2_flag_rate,
     empirical_thresholds,
     format_rate,
     half_rate_errors,
+    mismatched_noise,
     residual_flag_rate,
+    sample_clean_tests,
     wilson_interval,
 )
-from gridbad.residuals import sensitivity_diagonal, sidak_lnr_threshold
+from gridbad.residuals import (
+    normalised_residuals,
+    sensitivity_diagonal,
+    sidak_lnr_threshold,
+)
 from gridbad.wls import estimate
 
 
@@ -112,3 +122,48 @@ def test_half_rate_errors_invert_the_rates():
     np.testing.assert_allclose(chi2_flag_rate(s_ii, chi, 55, 73.31), 0.5, atol=1e-9)
     np.testing.assert_allclose(residual_flag_rate(s_ii, own, 3.42), 0.5, atol=1e-9)
     np.testing.assert_allclose(chi / own, chi[0] / own[0])
+
+
+def test_growing_power_std(case14_pf):
+    meas = full_measurement_set(case14_pf)
+    std = growing_power_std(meas, 0.02)
+    # bus 3 (index 2) has a 94.2 MW load: sqrt(1 + 1.884^2) = 2.133 MW
+    bus3 = (meas.element_type == "bus") & (meas.element == 2)
+    assert std[bus3 & (meas.meas_type == "p")].item() == pytest.approx(2.133, abs=1e-3)
+    assert std[bus3 & (meas.meas_type == "v")].item() == 0.004
+    # bus 7 (index 6) has no load, so only the constant part is left
+    bus7 = (meas.element_type == "bus") & (meas.element == 6)
+    np.testing.assert_allclose(std[bus7 & (meas.meas_type != "v")], 1.0)
+
+
+def test_mismatched_noise_against_the_estimator(case14_pf, rng):
+    # meters 5% of reading worse than the 1 MW the estimator assumes
+    meas = full_measurement_set(case14_pf)
+    true_std = growing_power_std(meas, 0.05)
+    net = copy.deepcopy(case14_pf)
+    load_measurements(net, meas)
+    res = estimate(net)
+    order = res.meas_index
+    per_unit = res.std * (true_std / meas.std_dev)[order].to_numpy()
+
+    mean_J, sd_rn = mismatched_noise(res, res.std)
+    assert mean_J == pytest.approx(55)
+    np.testing.assert_allclose(sd_rn, 1.0)
+
+    mean_J, sd_rn = mismatched_noise(res, per_unit)
+    J, max_rn = sample_clean_tests(res, per_unit, 20000, rng)
+    assert np.mean(J) == pytest.approx(mean_J, rel=0.02)
+    # the largest r_N fires at least as often as the noisiest meter alone
+    worst = int(np.argmax(sd_rn))
+    assert np.mean(max_rn > 3.42) > 2 * norm.sf(3.42 / sd_rn[worst])
+
+    runs, rn = [], []
+    for _ in range(100):
+        net.measurement["value"] = meas.value + rng.standard_normal(82) * true_std
+        noisy = estimate(net)
+        runs.append(noisy.J)
+        rn.append(normalised_residuals(noisy)[worst])
+    # 4 standard errors of the mean over 100 runs
+    assert np.mean(runs) == pytest.approx(mean_J, abs=4 * np.std(J) / 10)
+    # the sd of a sample sd over 100 runs is 7%
+    assert np.sqrt(np.mean(np.square(rn))) == pytest.approx(sd_rn[worst], rel=0.28)
