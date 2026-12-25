@@ -28,6 +28,12 @@ the reading. If the estimator still assumes 1 MW everywhere, noise that
 grows by 2% of the reading makes both tests fire on about 60% of clean
 data; weights computed from the readings bring that back to about 5%
 (figures/detection_noise.png, about 50 seconds).
+`python experiments/detection_noise_errors.py` adds a gross error to that:
+raising the thresholds instead of fixing the weights hides errors that the
+residual test catches every time with the right weights, and weights
+taken from the reading miss more errors that push the reading up than
+errors that pull it down
+(figures/detection_noise_errors.png, about 4 minutes).
 
 `python experiments/stealthy_attack.py` shifts the estimated angle of bus
 14 through 10 meters without either test noticing, and compares that with

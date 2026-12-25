@@ -161,11 +161,12 @@ placement count also with single branch outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 139 tests, about 2.5 min
+pytest                                        # 141 tests, about 2.5 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/detection_load.py          # about 2.5 min
 python experiments/detection_noise.py         # about 50 s
+python experiments/detection_noise_errors.py  # about 4 min
 python experiments/stealthy_attack.py         # about 5 min
 python experiments/pmu_check.py               # about 7 min
 python experiments/pmu_placement.py           # about 10 s
@@ -236,6 +237,20 @@ With the weights computed from the noisy reading by the same formula,
 which an operator can do, both tests fire on 0.03 to 0.04 of 200 clean
 draws in all three cases run through the estimator, with 0.05 inside
 every interval.
+
+With a gross error on one meter (detection_noise_errors.py) the raised
+thresholds turn out to cost most of the detection. At p = 5% an error of
+7.8 Mvar on the line 2-3 flow or 0.030 pu on the bus 14 |V| makes LNR fire
+on 0.05 of draws with flat weights, the same as clean data, and on every
+draw with the true weights. The line 1-2 flow is the exception, since
+flat weights trust it too much. Weights from the reading come close to the
+true ones but depend on the sign of the error: one that raises |z| also
+raises the std dev computed from it and so hides part of itself. On line
+1-2 at p = 5% an error of 28.4 MW is flagged by LNR on 0.33 of draws when
+it raises the reading and 0.73 when it lowers it, against 0.53 with the
+true weights. These rates come from draws of $r = Se$. Run through the
+estimator at p = 2%, 200 draws per case, 8 of 144 intervals miss the
+predicted rate, about what 95% intervals should do.
 
 Stealthy attack on the bus 14 angle, 50 draws (stealthy_attack.py): it
 touches 10 meters. The exact AC attack is flagged at the clean rate (0.02,
@@ -523,8 +538,10 @@ removed (NOTES 2026-12-17).
 
 - The SCADA power noise level needs a source before the detection rates mean
   anything outside this setup. That goes for the share that grows with
-  the reading too: detection_noise.py sweeps it from 0 to 5%, and only
-  the clean false alarm rates of that sweep went through the estimator.
+  the reading too: detection_noise.py sweeps it from 0 to 5%. With a gross
+  error added, only 2% has gone through the estimator. Weights computed
+  from the raw reading let an error change its own weight; a forecast or
+  filtered value would not, and that has not been tried.
 - One operating point for the attack and identification runs. The gross
   error rates and the placement counts hold from 0.5 to 2 times the base
   load, but that is uniform scaling only, so no change in the shape of the

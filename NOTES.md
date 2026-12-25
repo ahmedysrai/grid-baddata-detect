@@ -1605,3 +1605,57 @@ true ones.
 
 Not done: errors run through the estimator with this noise (only the clean
 rates were), and loads that change shape.
+
+## 2026-12-25
+
+Gross errors with the noise that grows with the reading, the part that was
+not done yesterday (experiments/detection_noise_errors.py). Four meters,
+each with the error LNR flags half the time under the true weights and with
+twice that, both signs. Flat weights use the raised thresholds (131.0 / 7.75
+at p = 2%), so all three weightings give 5% false alarms on clean data.
+
+LNR flag rate / LNR fires and points at the bad meter, from 20000 draws of
+r = S e. "up" is the sign that makes |z| larger:
+
+```
+                                       flat         true       reading
+p = 2%
+P inj, bus 4     1 x (9.0 MW)   up   0.08 / 0.02  0.54 / 0.48  0.51 / 0.45
+                                down 0.08 / 0.02  0.54 / 0.48  0.57 / 0.51
+Q flow 2-3       2 x (7.5 Mvar) up   0.25 / 0.20  1.00 / 1.00  1.00 / 1.00
+|V| bus 14       2 x (0.030 pu) up   0.22 / 0.18  1.00 / 1.00  1.00 / 1.00
+P flow 1-2       1 x (12.4 MW)  up   0.78 / 0.75  0.53 / 0.48  0.46 / 0.40
+                                down 0.78 / 0.75  0.54 / 0.48  0.62 / 0.57
+p = 5%
+P inj, bus 4     1 x (15.4 MW)  up   0.05 / 0.00  0.54 / 0.48  0.41 / 0.35
+                                down 0.05 / 0.00  0.55 / 0.48  0.64 / 0.58
+Q flow 2-3       2 x (7.8 Mvar) up   0.05 / 0.00  1.00 / 1.00  1.00 / 1.00
+P flow 1-2       1 x (28.4 MW)  up   0.74 / 0.71  0.53 / 0.48  0.33 / 0.28
+                                down 0.73 / 0.71  0.53 / 0.48  0.73 / 0.69
+```
+
+Flat weights with raised thresholds are no way out. At p = 5% an error of
+7.8 Mvar on the line 2-3 flow, or 0.030 pu on |V| at bus 14, is flagged no
+more often than clean data (0.05), and the true weights catch both every
+time. The exception is the P flow on line 1-2, as yesterday's ratio of 0.65
+said.
+
+New: weights from the reading are not symmetric in the sign of the error.
+An error that raises |z| also raises the std dev computed from it, so the
+meter hides part of its own error; one that lowers |z| gets more weight.
+The meter with the largest reading shows it most (line 1-2, 157 MW: 0.33 up
+against 0.73 down at p = 5%), and |V| hardly at all, since its weight is
+fixed. At twice the half-rate size LNR with these weights is back to 0.99
+or more for all four meters, but chi-square is still at 0.72 for line 1-2 up at p = 5% (0.96 with
+the true weights).
+
+Estimator check at p = 2%, 200 draws, seed 0, all 16 errors and three
+weightings: 8 of the 144 intervals (chi-square, LNR, LNR on the bad meter)
+miss the predicted rate, about what 95% intervals should do. The sign
+effect is small at 2%: line 1-2 with weights from the reading gave LNR 0.48
+(0.42-0.55) up and 0.56 (0.49-0.62) down, which overlap, so for that the
+evidence is the linear model. p = 5% was not run through the estimator with
+errors.
+
+Not done: weights from a filtered or forecast value instead of the raw
+reading, which would take the error out of its own weight.
