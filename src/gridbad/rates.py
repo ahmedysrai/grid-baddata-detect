@@ -113,13 +113,19 @@ def mismatched_noise(res, true_std):
     return float(scaled.sum()), np.sqrt(scaled / s_ii)
 
 
-def sample_clean_tests(res, true_std, n, rng):
-    """J(x) and the largest normalised residual for n draws of r = S e with
-    e ~ N(0, true_std^2) and no bad data. J is then a weighted sum of
-    chi-squares with no closed form for its tail, hence the draws.
+def sample_tests(res, true_std, n, rng, bias=None):
+    """J(x), the largest normalised residual and the row of z it sits on,
+    for n draws of r = S (e + bias) with e ~ N(0, true_std^2).
+
+    `bias` holds the gross errors, per unit in the order of z; none by
+    default. With the wrong weights J is a weighted sum of chi-squares with
+    no closed form for its tail, hence the draws.
     """
     S = sensitivity_matrix(res)
-    ok = np.diag(S) > CRITICAL_TOL
-    r = (rng.standard_normal((n, res.n_meas)) * true_std) @ S.T / res.std
+    ok = np.flatnonzero(np.diag(S) > CRITICAL_TOL)
+    e = rng.standard_normal((n, res.n_meas)) * true_std
+    if bias is not None:
+        e = e + bias
+    r = e @ S.T / res.std
     rn = np.abs(r[:, ok]) / np.sqrt(np.diag(S)[ok])
-    return np.sum(r**2, axis=1), rn.max(axis=1)
+    return np.sum(r**2, axis=1), rn.max(axis=1), ok[rn.argmax(axis=1)]

@@ -17,7 +17,7 @@ from gridbad.rates import (
     half_rate_errors,
     mismatched_noise,
     residual_flag_rate,
-    sample_clean_tests,
+    sample_tests,
     wilson_interval,
 )
 from gridbad.residuals import (
@@ -151,7 +151,7 @@ def test_mismatched_noise_against_the_estimator(case14_pf, rng):
     np.testing.assert_allclose(sd_rn, 1.0)
 
     mean_J, sd_rn = mismatched_noise(res, per_unit)
-    J, max_rn = sample_clean_tests(res, per_unit, 20000, rng)
+    J, max_rn, _ = sample_tests(res, per_unit, 20000, rng)
     assert np.mean(J) == pytest.approx(mean_J, rel=0.02)
     # the largest r_N fires at least as often as the noisiest meter alone
     worst = int(np.argmax(sd_rn))
@@ -167,3 +167,29 @@ def test_mismatched_noise_against_the_estimator(case14_pf, rng):
     assert np.mean(runs) == pytest.approx(mean_J, abs=4 * np.std(J) / 10)
     # the sd of a sample sd over 100 runs is 7%
     assert np.sqrt(np.mean(np.square(rn))) == pytest.approx(sd_rn[worst], rel=0.28)
+
+
+def test_sample_tests_with_an_error(case14_pf, rng):
+    # 8 sd on the bus 4 injection with the right weights, where the rates
+    # have closed forms: chi-square exactly, LNR as a lower bound
+    meas = full_measurement_set(case14_pf)
+    net = copy.deepcopy(case14_pf)
+    load_measurements(net, meas)
+    res = estimate(net)
+    p4 = meas.index[(meas.element_type == "bus") & (meas.meas_type == "p")][3]
+    (i,) = np.flatnonzero(res.meas_index == p4)
+    bias = np.zeros(res.n_meas)
+    bias[i] = 8 * res.std[i]
+    J, max_rn, row = sample_tests(res, res.std, 20000, rng, bias)
+    s_ii = sensitivity_diagonal(res)[i]
+    # 0.015 is over 4 binomial sd at n = 20000
+    assert np.mean(J > 73.31) == pytest.approx(
+        chi2_flag_rate(s_ii, 8, 55, 73.31), abs=0.015
+    )
+    own = residual_flag_rate(s_ii, 8, 3.42)
+    assert own - 0.015 < np.mean(max_rn > 3.42) < own + 0.05
+    # whenever it fires it nearly always points at the meter in error, and
+    # with no error it points there about once in 82
+    assert np.mean(row[max_rn > 3.42] == i) > 0.9
+    _, _, clean_row = sample_tests(res, res.std, 20000, rng)
+    assert np.mean(clean_row == i) < 0.05

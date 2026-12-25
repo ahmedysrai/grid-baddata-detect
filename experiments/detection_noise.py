@@ -44,7 +44,7 @@ from gridbad.rates import (
     empirical_thresholds,
     format_rate,
     mismatched_noise,
-    sample_clean_tests,
+    sample_tests,
 )
 from gridbad.residuals import (
     normalised_residuals,
@@ -131,7 +131,7 @@ def main():
             std = growing_power_std(meas, p)
             per_unit = flat.std * (std / meas.std_dev)[order].to_numpy()
             mean_J, sd_rn = mismatched_noise(flat, per_unit)
-            J, max_rn = sample_clean_tests(flat, per_unit, DRAWS, rng)
+            J, max_rn, _ = sample_tests(flat, per_unit, DRAWS, rng)
             thr = empirical_thresholds(J, max_rn, ALPHA)
             alarms = np.mean(J > THR_J), np.mean(max_rn > THR_RN)
             true = linear_model(net, meas, std)
