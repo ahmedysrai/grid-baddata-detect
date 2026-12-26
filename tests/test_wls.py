@@ -11,7 +11,7 @@ from gridbad.measurements import (
     load_measurements,
     pmu_angle_measurements,
 )
-from gridbad.wls import estimate
+from gridbad.wls import estimate, fitted_readings
 
 CASE14 = pn.case14()  # building it takes about 0.5 s, a deep copy 10 ms
 
@@ -34,6 +34,38 @@ def test_noise_free_measurements_give_power_flow_state(case14_pf):
     np.testing.assert_allclose(res.vm_pu, case14_pf.res_bus.vm_pu, atol=1e-8)
     np.testing.assert_allclose(res.va_degree, case14_pf.res_bus.va_degree, atol=1e-6)
     assert res.J < 1e-10
+
+
+def test_fitted_readings_match_the_estimated_flows(case14_pf, rng):
+    # unequal std devs, and a table in another order than pandapower's
+    meas = add_noise(full_measurement_set(case14_pf), rng)
+    meas["std_dev"] = meas.std_dev * rng.uniform(0.5, 3.0, len(meas))
+    meas = meas.sample(frac=1, random_state=3)
+    net = copy.deepcopy(CASE14)
+    load_measurements(net, meas)
+    fitted = fitted_readings(estimate(net), meas)
+    assert fitted.index.equals(meas.index)
+
+    def rows(meas_type, element_type):
+        pick = (meas.meas_type == meas_type) & (meas.element_type == element_type)
+        return fitted[pick].to_numpy(), meas.element[pick].to_numpy()
+
+    values, line = rows("p", "line")
+    np.testing.assert_allclose(values, net.res_line_est.p_from_mw[line], atol=1e-5)
+    values, line = rows("q", "line")
+    np.testing.assert_allclose(values, net.res_line_est.q_from_mvar[line], atol=1e-5)
+    values, bus = rows("v", "bus")
+    np.testing.assert_allclose(values, net.res_bus_est.vm_pu[bus], atol=1e-7)
+    # bus injections are in the load convention: minus what the branches take
+    values, bus = rows("p", "bus")
+    drawn = np.zeros(14)
+    for table, flows, ends in (
+        (net.line, net.res_line_est, ("from", "to")),
+        (net.trafo, net.res_trafo_est, ("hv", "lv")),
+    ):
+        for end in ends:
+            np.add.at(drawn, table[f"{end}_bus"], flows[f"p_{end}_mw"])
+    np.testing.assert_allclose(values, -drawn[bus], atol=1e-5)
 
 
 def test_pmu_angle_adds_one_row_and_fits_exactly(case14_pf):

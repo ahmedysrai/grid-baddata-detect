@@ -63,3 +63,20 @@ def estimate(net, tolerance=1e-8, zero_injection=None):
         n_meas=len(r),
         n_states=2 * n_buses - 1,
     )
+
+
+def meter_units(res, meas):
+    """What 1 pu in each row of z is on the meter: MW, Mvar or pu, negative
+    for bus injections, which z holds as generation and `meas` as load.
+
+    `meas` holds the readings and std devs that `res` was estimated from.
+    """
+    rows = meas.loc[res.meas_index]
+    injection = (rows.element_type == "bus") & rows.meas_type.isin(["p", "q"])
+    return rows.std_dev.to_numpy() / res.std * np.where(injection, -1.0, 1.0)
+
+
+def fitted_readings(res, meas):
+    """h(x_hat) for every row of `meas`, in its own units and sign."""
+    fitted = meas.value[res.meas_index] - res.residual * meter_units(res, meas)
+    return fitted[meas.index]
