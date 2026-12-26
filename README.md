@@ -34,6 +34,12 @@ residual test catches every time with the right weights, and weights
 taken from the reading miss more errors that push the reading up than
 errors that pull it down
 (figures/detection_noise_errors.png, about 4 minutes).
+`python experiments/detection_noise_weights.py` computes the weights from
+the fitted value of a first estimate instead, which removes that
+difference on the line 1-2 flow but hardly changes it on the bus 4
+injection, and from a load forecast, which removes it everywhere but moves
+the false alarm rate when the forecast is off
+(figures/detection_noise_weights.png, about 3 minutes).
 
 `python experiments/stealthy_attack.py` shifts the estimated angle of bus
 14 through 10 meters without either test noticing, and compares that with

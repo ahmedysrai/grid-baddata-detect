@@ -1659,3 +1659,65 @@ errors.
 
 Not done: weights from a filtered or forecast value instead of the raw
 reading, which would take the error out of its own weight.
+
+## 2026-12-26
+
+Weights from something better than the raw reading, left over from
+yesterday (experiments/detection_noise_weights.py). p = 5%, one meter with
+the error LNR flags half the time under the true weights. "fitted" puts
+h(x_hat) of a first estimate in the std dev formula and estimates again.
+"forecast s" uses the values at s times the load and generation. Textbook
+thresholds throughout, 73.3 / 3.42.
+
+LNR flag rate up / down, 20000 draws of r = S e, and S_ii with the true
+weights:
+
+```
+                          S_ii   true         reading      fitted       fc 0.9       fc 1.1
+P flow 1-2    (28.4 MW)   0.91   0.54 / 0.53  0.33 / 0.73  0.52 / 0.57  0.67 / 0.67  0.38 / 0.39
+P inj, bus 4  (15.4 MW)   0.33   0.55 / 0.54  0.42 / 0.64  0.47 / 0.64  0.65 / 0.65  0.44 / 0.44
+Q flow 2-3    (3.9 Mvar)  0.79   0.53 / 0.53  0.48 / 0.55  0.52 / 0.54  0.56 / 0.56  0.51 / 0.50
+|V| bus 14    (0.015 pu)  0.81   0.53 / 0.53  0.53 / 0.53  0.53 / 0.52  0.55 / 0.54  0.52 / 0.52
+```
+
+The fit keeps (1 - S_ii) of the error on its own meter, so the fitted value
+is clean on line 1-2 and still two thirds wrong on the bus 4 injection. A
+second and fifth pass give the same rates to within 0.01.
+
+A forecast is blind to the error but pays for its own:
+
+```
+clean draws       chi-square   LNR
+forecast 0.8         0.17      0.12
+forecast 0.9         0.09      0.07
+forecast 1.1         0.03      0.03
+forecast 1.2         0.01      0.03
+```
+
+So the higher detection with forecast 0.9 is partly a lower threshold in
+disguise. The forecast here is off by one factor everywhere, which no real
+one is.
+
+```
+estimator, 200 draws, seed 0, LNR (95% interval)
+                       up                 down
+P flow 1-2   true      0.55 (0.48-0.61)   0.52 (0.45-0.58)
+             reading   0.35 (0.29-0.42)   0.65 (0.58-0.71)
+             fitted    0.55 (0.48-0.62)   0.54 (0.47-0.61)
+P inj, bus 4 true      0.47 (0.40-0.54)   0.59 (0.52-0.66)
+             reading   0.41 (0.34-0.48)   0.64 (0.57-0.70)
+             fitted    0.42 (0.35-0.49)   0.64 (0.57-0.70)
+```
+
+3 of 70 intervals miss the prediction. Clean draws with fitted weights:
+chi-square 0.04 (0.02-0.07), LNR 0.03 (0.01-0.06). This also covers
+errors at p = 5% through the estimator, which yesterday only had at 2%.
+
+First run had the fitted weights at 0.32 on bus 4 up, with 0.48 predicted.
+z holds bus injections as generation and the measurement table as load, so
+r has to change sign on those rows before it is taken off the reading. The
+unit test only looked at line flows and |V|; it now checks every P
+injection against the sum of the branch flows.
+
+Not done: weights that leave each meter's own reading out (the value the
+other meters predict, z_i - r_i / S_ii), which should fix bus 4 too.
