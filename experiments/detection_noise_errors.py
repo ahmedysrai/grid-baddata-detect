@@ -112,6 +112,10 @@ def predict(net, meas, p, label, error, name, thresholds, rng):
     reading = meas.value.copy()
     reading[label] += error
     std = weight_std(name, meas, reading, p)
+    return predict_with_std(net, meas, p, label, error, std, thresholds, rng)
+
+
+def predict_with_std(net, meas, p, label, error, std, thresholds, rng):
     res = linear_model(net, meas, std)
     order = res.meas_index
     per_unit = res.std / std[order].to_numpy()
