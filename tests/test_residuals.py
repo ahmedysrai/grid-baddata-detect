@@ -12,13 +12,14 @@ from gridbad.residuals import (
     estimated_errors,
     hti_identify,
     hti_thresholds,
+    left_out_readings,
     lnr_identify,
     normalised_residuals,
     residual_correlation,
     sensitivity_diagonal,
     sidak_lnr_threshold,
 )
-from gridbad.wls import estimate
+from gridbad.wls import estimate, meter_units
 
 CASE14 = pn.case14()
 
@@ -61,6 +62,7 @@ def test_no_redundancy_means_every_measurement_is_critical(case14_pf, rng):
     res = run(meas)
     assert res.n_meas == res.n_states
     assert np.isnan(normalised_residuals(res)).all()
+    assert left_out_readings(res, meas).isna().all()
     removed, _ = lnr_identify(copy.deepcopy(CASE14), meas)
     assert removed == []
 
@@ -291,3 +293,25 @@ def test_zero_injection_rows_are_never_removed(case14_pf, rng, identify):
     assert removed == [i]
     assert res.n_meas == len(meas) + 1
     assert (res.meas_index < 0).sum() == 2
+
+
+def test_left_out_reading_is_what_the_others_predict(case14_pf, rng):
+    meas = add_noise(full_measurement_set(case14_pf), rng)
+    meas["std_dev"] = meas.std_dev * rng.uniform(0.5, 3.0, len(meas))
+    meas = meas.sample(frac=1, random_state=3)
+    predicted = left_out_readings(run(meas), meas)
+    assert predicted.index.equals(meas.index)
+
+    net = copy.deepcopy(CASE14)
+    for meas_type, element_type in (("p", "bus"), ("q", "line"), ("v", "bus")):
+        label = row(meas, meas_type, element_type, 3)
+        load_measurements(net, meas.drop(label))
+        res = estimate(net)
+        # h at the estimate without the meter, for the full set
+        load_measurements(net, meas)
+        full = estimate(net)
+        (i,) = np.flatnonzero(full.meas_index == label)
+        want = full.h(res.x)[i] * meter_units(full, meas)[i]
+        # the two agree to first order in the noise
+        gap = abs(meas.value[label] - want)
+        assert predicted[label] == pytest.approx(want, abs=0.02 * gap)

@@ -18,7 +18,7 @@ import numpy as np
 from scipy.stats import norm
 
 from gridbad.measurements import load_measurements
-from gridbad.wls import estimate
+from gridbad.wls import estimate, meter_units
 
 # S_ii below this counts as zero. With m = n on case14, where every
 # measurement is critical, rounding left all S_ii below 2e-14.
@@ -62,6 +62,22 @@ def normalised_residuals(res):
     ok = s_ii > CRITICAL_TOL
     rn[ok] = np.abs(res.residual[ok]) / (res.std[ok] * np.sqrt(s_ii[ok]))
     return rn
+
+
+def left_out_readings(res, meas):
+    """What the other meters say each row of `meas` should read, in its own
+    units and sign: z_i - r_i / S_ii.
+
+    In the linear model this is h_i at the estimate made without meter i, so
+    neither the error on meter i nor its weight is in it. The noise of the
+    others is: its std dev is s_i sqrt((1 - S_ii) / S_ii), which is large
+    where S_ii is low. NaN for critical measurements, which the others say
+    nothing about.
+    """
+    s_ii = sensitivity_diagonal(res)
+    s_ii[s_ii <= CRITICAL_TOL] = np.nan
+    shift = res.residual / s_ii * meter_units(res, meas)
+    return (meas.value[res.meas_index] - shift)[meas.index]
 
 
 def residual_correlation(res):
