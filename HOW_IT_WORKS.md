@@ -161,13 +161,13 @@ placement count also with single branch outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 143 tests, about 2.5 min
+pytest                                        # 144 tests, about 2.5 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/detection_load.py          # about 2.5 min
 python experiments/detection_noise.py         # about 50 s
 python experiments/detection_noise_errors.py  # about 4 min
-python experiments/detection_noise_weights.py # about 3 min
+python experiments/detection_noise_weights.py # about 5 min
 python experiments/stealthy_attack.py         # about 5 min
 python experiments/pmu_check.py               # about 7 min
 python experiments/pmu_placement.py           # about 10 s
@@ -260,14 +260,26 @@ again. On line 1-2 at p = 5% LNR then flags 0.52 of draws up and 0.57
 down. It does not work everywhere, because the fit keeps $1 - S_{ii}$ of
 the error on meter $i$. That is 0.09 on line 1-2 but 0.67 on the bus 4
 injection, where 0.42 up and 0.64 down only become 0.47 and 0.64. More
-passes change nothing. A forecast has no part of the error in it, so it
-treats both signs alike, but its own error moves the false alarm rate:
-with every load and generator forecast 10% low, chi-square and LNR fire on
-0.09 and 0.07 of clean draws, at 20% low on 0.17 and 0.12. Forecast 10%
-high, they fire on 0.03 of clean draws and LNR flags the line 1-2 error on
-0.39 instead of 0.53. I would use the fitted value: it needs no history
-and holds 5% on clean data. In the estimator at p = 5% (200 draws, those
-two meters and clean data) 3 of 70 intervals miss the predicted rate.
+passes change nothing.
+
+The value the other meters predict for meter $i$ has none of the error in
+it. No extra estimates are needed: in the linear model
+$z_i - r_i / S_{ii}$ is exactly $h_i$ at the estimate made without meter
+$i$ (`left_out_readings`). With the weights computed from that, bus 4 goes
+to 0.55 up and down and line 1-2 to 0.54 and 0.53, the same as with the
+true weights to within 0.01. The error does leak into the predictions for
+the neighbouring meters and so into their weights, but the rates hardly
+move. A critical meter has $S_{ii} = 0$ and no such prediction.
+
+A forecast also has no part of the error in it, so it treats both signs
+alike, but its own error moves the false alarm rate: with every load and
+generator forecast 10% low, chi-square and LNR fire on 0.09 and 0.07 of
+clean draws, at 20% low on 0.17 and 0.12. Forecast 10% high, they fire on
+0.03 of clean draws and LNR flags the line 1-2 error on 0.39 instead of
+0.53. I would use the left-out value: it needs no history, holds 5% on
+clean data and costs the same second estimate as the fitted one. In the
+estimator at p = 5% (200 draws, those two meters and clean data) 4 of 84
+intervals miss the predicted rate.
 
 Stealthy attack on the bus 14 angle, 50 draws (stealthy_attack.py): it
 touches 10 meters. The exact AC attack is flagged at the clean rate (0.02,
@@ -556,10 +568,9 @@ removed (NOTES 2026-12-17).
 - The SCADA power noise level needs a source before the detection rates mean
   anything outside this setup. That goes for the share that grows with
   the reading too: detection_noise.py sweeps it from 0 to 5%. Weights from
-  the fitted value still carry most of an error on a meter with a low
-  $S_{ii}$. The value the other meters predict for it would not, and that
-  has not been tried. The forecasts tried are off by one factor
-  everywhere.
+  the value the other meters predict were tried with one bad meter only.
+  With two, each error is in the prediction for the other. The forecasts
+  tried are off by one factor everywhere.
 - One operating point for the attack and identification runs. The gross
   error rates and the placement counts hold from 0.5 to 2 times the base
   load, but that is uniform scaling only, so no change in the shape of the

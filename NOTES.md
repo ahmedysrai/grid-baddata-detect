@@ -1721,3 +1721,49 @@ injection against the sum of the branch flows.
 
 Not done: weights that leave each meter's own reading out (the value the
 other meters predict, z_i - r_i / S_ii), which should fix bus 4 too.
+
+## 2026-12-27
+
+Weights from the value the other meters predict, z_i - r_i / S_ii, the item
+left over from yesterday. Same script (detection_noise_weights.py), same
+errors and p = 5%, one more row called "left out". It comes from the same
+first estimate as the fitted value, so it costs nothing extra.
+
+LNR flag rate up / down, 20000 draws of r = S e:
+
+```
+                          true         reading      fitted       left out
+P flow 1-2    (28.4 MW)   0.53 / 0.53  0.33 / 0.73  0.51 / 0.56  0.54 / 0.53
+P inj, bus 4  (15.4 MW)   0.54 / 0.54  0.42 / 0.64  0.48 / 0.63  0.55 / 0.55
+Q flow 2-3    (3.9 Mvar)  0.53 / 0.54  0.48 / 0.55  0.53 / 0.54  0.53 / 0.53
+|V| bus 14    (0.015 pu)  0.53 / 0.52  0.53 / 0.52  0.53 / 0.53  0.53 / 0.52
+```
+
+That fixes bus 4, which the fitted value could not. Clean draws stay at 0.05
+for both tests, and a second or fifth pass changes nothing.
+
+I expected trouble from the neighbours, because the bad meter helps predict
+them. In a one-off check on the noise-free linear model the line 1-2 error
+moves the std dev of the P injection at bus 2 by -22%, the most of any
+meter, against about 1% at most with the fitted value. The meter
+in error keeps its own weight right, and that seems to be what counts: the
+rates stay within 0.01 of the true weights.
+
+The predicted value is noisier than the reading where S_ii is low: 3.7 MW
+against 2.6 MW on bus 4 (S_ii 0.33). Through sqrt(1 + (0.05 z)^2) that is
+only about 7% on the std dev.
+
+```
+estimator, 200 draws, seed 0, LNR (95% interval)
+                       up                 down
+P flow 1-2   true      0.55 (0.48-0.61)   0.52 (0.45-0.58)
+             left out  0.54 (0.47-0.61)   0.51 (0.44-0.58)
+P inj, bus 4 true      0.47 (0.40-0.54)   0.59 (0.52-0.66)
+             left out  0.47 (0.40-0.53)   0.56 (0.49-0.63)
+```
+
+Clean draws in the estimator: 0.03 (0.01-0.06) for both tests. 4 of 84
+intervals miss the prediction.
+
+Not done: two bad meters at once, where each error is in the prediction for
+the other.

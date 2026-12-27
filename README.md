@@ -37,9 +37,10 @@ errors that pull it down
 `python experiments/detection_noise_weights.py` computes the weights from
 the fitted value of a first estimate instead, which removes that
 difference on the line 1-2 flow but hardly changes it on the bus 4
-injection, and from a load forecast, which removes it everywhere but moves
-the false alarm rate when the forecast is off
-(figures/detection_noise_weights.png, about 3 minutes).
+injection. Weights from the value the other meters predict for each one
+remove it on both, and so does a load forecast, but that moves the false
+alarm rate when the forecast is off
+(figures/detection_noise_weights.png, about 5 minutes).
 
 `python experiments/stealthy_attack.py` shifts the estimated angle of bus
 14 through 10 meters without either test noticing, and compares that with
