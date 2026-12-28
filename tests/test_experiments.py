@@ -3,9 +3,17 @@ import functools
 import importlib.util
 from pathlib import Path
 
+import numpy as np
+import pandas as pd
 import pytest
 
-from gridbad.measurements import full_measurement_set
+from gridbad.measurements import (
+    full_measurement_set,
+    growing_power_std,
+    load_measurements,
+)
+from gridbad.residuals import left_out_readings, sensitivity_matrix
+from gridbad.wls import estimate
 
 EXPERIMENTS = Path(__file__).resolve().parent.parent / "experiments"
 SCRIPTS = sorted(EXPERIMENTS.glob("*.py"))
@@ -72,3 +80,32 @@ def test_zero_injection_splits_the_tied_pair(case14_pf, conforming_pair, method)
     assert set(removed) == {a, b}
     assert j_ok
     assert dva < 1e-6 and dvm < 1e-6
+
+
+def test_pair_weight_values_against_the_estimator(case14_pf):
+    # Two bad meters: the left-out value of each has the other's error in it,
+    # times -S_ij / S_ii, and none of its own.
+    script = load_script(EXPERIMENTS / "detection_noise_pairs.py")
+    meas = full_measurement_set(case14_pf)
+    net = copy.deepcopy(case14_pf)
+    base = script.linear_model(net, meas, meas.std_dev)
+    rows = (meas.element_type == "bus") & (meas.meas_type == "p")
+    a, b = meas.index[rows][3:5]  # buses 4 and 5, joined by line 4-5
+    errors = pd.Series(0.0, index=meas.index)
+    errors[a], errors[b] = 3.0, -2.0
+    values = script.weight_values(base, meas, errors)
+
+    used = meas.assign(value=meas.value + errors)
+    used["std_dev"] = growing_power_std(used, script.P)
+    load_measurements(net, used)
+    res = estimate(net)
+    # 0.02 MW or 2e-4 pu is what the linear model leaves out at this size
+    close = {"p": 0.02, "q": 0.02, "v": 2e-4}
+    gap = np.abs(values["left out"] - left_out_readings(res, used))
+    assert (gap < meas.meas_type.map(close)).all()
+
+    S = sensitivity_matrix(res)
+    (i,), (j,) = (np.flatnonzero(res.meas_index == label) for label in (a, b))
+    shift = values["left out"][a] - meas.value[a]
+    assert shift == pytest.approx(-S[i, j] / S[i, i] * errors[b], abs=0.01)
+    assert abs(shift) > 0.3
