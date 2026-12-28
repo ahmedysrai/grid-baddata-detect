@@ -41,6 +41,11 @@ injection. Weights from the value the other meters predict for each one
 remove it on both, and so does a load forecast, but that moves the false
 alarm rate when the forecast is off
 (figures/detection_noise_weights.png, about 5 minutes).
+`python experiments/detection_noise_pairs.py` tries those weights on every
+pair of bad meters. The flag rate stays within 0.05 of the one with the
+true weights in 99% of cases. The worst pair is the P injections at the
+two ends of line 4-5, where the largest residual lands on the good meter between them
+(figures/detection_noise_pairs.png, about 3 minutes).
 
 `python experiments/stealthy_attack.py` shifts the estimated angle of bus
 14 through 10 meters without either test noticing, and compares that with

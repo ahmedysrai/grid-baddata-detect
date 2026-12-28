@@ -1767,3 +1767,54 @@ intervals miss the prediction.
 
 Not done: two bad meters at once, where each error is in the prediction for
 the other.
+
+## 2026-12-28
+
+Two bad meters at once (experiments/detection_noise_pairs.py), the item
+left over from yesterday. All 3321 pairs of the 82 meters, four sign
+combinations each, p = 5%. Each error is the one LNR flags half the time on
+its own, then twice that. 1000 draws of r = S e per case, the same noise in
+all of them.
+
+LNR flag rate minus the rate with the true weights:
+
+```
+              1 to 99%         min     max     off by over 0.05
+reading       -0.18 to +0.12   -0.26   +0.20   41.0%
+left out      -0.04 to +0.04   -0.18   +0.18    1.0%
+```
+
+At twice the size nearly everything is flagged whatever the weights: 0.0%
+and 0.1% of cases are off by over 0.05.
+
+So the left-out weights hold for nearly all pairs. Four of the six worst
+are injections at the two ends of one branch. With 20000 draws, and the meter the
+largest residual sits on most:
+
+```
+                          true   reading   left out
+P bus 4 up, P bus 5 down  0.51   0.47      0.33       P line 4-5
+P bus 4 down, P bus 5 up  0.53   0.56      0.71       P line 4-5
+Q bus 1, Q bus 2 up       0.55   0.45      0.39       Q line 1-2
+Q bus 1, Q bus 2 down     0.54   0.62      0.69       Q line 1-2
+```
+
+The two errors together look like one error on the line between the buses,
+and that good meter gets the largest residual, not either bad one. Both
+errors are in its left-out value too. For P buses 4 and 5 (up, down) that
+raises its std dev by 17% (one-off check), which hides the one residual that
+would have fired. With the signs flipped it lowers it instead. A second pass
+of the left-out weights gives 0.32, so repeating does not help.
+
+LNR names one of the two bad meters in only 0.03 to 0.07 of draws there, and
+in 0.04 to 0.06 with the true weights. That is the test, not the weights.
+
+Estimator, 200 draws, seed 0: left out 0.34 (0.27-0.40) and 0.69 (0.62-0.75)
+on the bus 4 and 5 pair, 0.35 (0.29-0.42) and 0.66 (0.59-0.72) on the Q pair.
+3 of 36 intervals miss the prediction.
+
+The first version of the scan ran for over 10 minutes without finishing: four
+processes with four BLAS threads each. One thread per process takes it to 3.
+
+Not done: removing the flagged meter and carrying on, so what this does to
+identification is open.

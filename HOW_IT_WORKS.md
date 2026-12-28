@@ -161,13 +161,14 @@ placement count also with single branch outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 144 tests, about 2.5 min
+pytest                                        # 146 tests, about 2.5 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/detection_load.py          # about 2.5 min
 python experiments/detection_noise.py         # about 50 s
 python experiments/detection_noise_errors.py  # about 4 min
 python experiments/detection_noise_weights.py # about 5 min
+python experiments/detection_noise_pairs.py   # about 3 min
 python experiments/stealthy_attack.py         # about 5 min
 python experiments/pmu_check.py               # about 7 min
 python experiments/pmu_placement.py           # about 10 s
@@ -280,6 +281,20 @@ clean draws, at 20% low on 0.17 and 0.12. Forecast 10% high, they fire on
 clean data and costs the same second estimate as the fitted one. In the
 estimator at p = 5% (200 draws, those two meters and clean data) 4 of 84
 intervals miss the predicted rate.
+
+With two bad meters each error is in the value predicted for the other
+(detection_noise_pairs.py). Over all 3321 pairs and four sign combinations,
+each error at the size LNR flags half the time on its own, the left-out
+weights give a flag rate within 0.05 of the true weights in 99% of cases.
+Weights from the reading manage that in 59%. The worst case is the P
+injections at buses 4 and 5 with errors of 15 MW, one up and one down: 0.33
+instead of 0.51, and 0.71 with the signs flipped. There the two errors look
+like one on line 4-5, the good meter between them. It gets the largest
+residual, and its own left-out value has both errors in it, so its weight
+moves. LNR names one of the two bad meters in 0.04 of draws on that pair,
+with the true weights too. At twice the size nearly every pair is flagged
+under any of these weights. In the estimator (three pairs, 200 draws) 3 of
+36 intervals miss the predicted rate.
 
 Stealthy attack on the bus 14 angle, 50 draws (stealthy_attack.py): it
 touches 10 meters. The exact AC attack is flagged at the clean rate (0.02,
@@ -568,9 +583,10 @@ removed (NOTES 2026-12-17).
 - The SCADA power noise level needs a source before the detection rates mean
   anything outside this setup. That goes for the share that grows with
   the reading too: detection_noise.py sweeps it from 0 to 5%. Weights from
-  the value the other meters predict were tried with one bad meter only.
-  With two, each error is in the prediction for the other. The forecasts
-  tried are off by one factor everywhere.
+  the value the other meters predict were tried with one and two bad
+  meters, for whether a test fires. What they do to repeated removal
+  (lnr_identify) has not been run. The forecasts tried are off by one
+  factor everywhere.
 - One operating point for the attack and identification runs. The gross
   error rates and the placement counts hold from 0.5 to 2 times the base
   load, but that is uniform scaling only, so no change in the shape of the
