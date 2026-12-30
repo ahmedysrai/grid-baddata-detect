@@ -42,7 +42,7 @@ def test_wilson_zero_successes():
     # closed form at k = 0: upper limit z^2 / (n + z^2)
     z2 = 1.959963984540054**2
     lo, hi = wilson_interval(0, 50)
-    assert lo == pytest.approx(0.0, abs=1e-15)
+    assert lo == 0.0
     assert hi == pytest.approx(z2 / (50 + z2), rel=1e-12)
 
 

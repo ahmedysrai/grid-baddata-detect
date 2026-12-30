@@ -12,8 +12,12 @@ from gridbad.measurements import (
     growing_power_std,
     load_measurements,
 )
-from gridbad.residuals import left_out_readings, sensitivity_matrix
-from gridbad.wls import estimate
+from gridbad.residuals import (
+    left_out_readings,
+    lnr_identify,
+    sensitivity_matrix,
+)
+from gridbad.wls import estimate, meter_units
 
 EXPERIMENTS = Path(__file__).resolve().parent.parent / "experiments"
 SCRIPTS = sorted(EXPERIMENTS.glob("*.py"))
@@ -109,3 +113,43 @@ def test_pair_weight_values_against_the_estimator(case14_pf):
     shift = values["left out"][a] - meas.value[a]
     assert shift == pytest.approx(-S[i, j] / S[i, i] * errors[b], abs=0.01)
     assert abs(shift) > 0.3
+
+
+@pytest.mark.parametrize(
+    "ends,errors,flow_goes_first",
+    [
+        ((3, 4), (60.0, -60.0), True),
+        ((3, 4), (60.0, 60.0), False),
+        # weights from the readings would keep the flow meter here
+        ((5, 10), (66.0, -44.0), True),
+    ],
+)
+def test_linear_identification_removes_what_the_estimator_does(
+    case14_pf, ends, errors, flow_goes_first
+):
+    # Errors in MW on the P injections at the two ends of a line. With
+    # opposite signs the good flow meter between them can go first.
+    script = load_script(EXPERIMENTS / "detection_noise_identify.py")
+    meas = full_measurement_set(case14_pf)
+    net = copy.deepcopy(case14_pf)
+    base = script.linear_model(net, meas, meas.std_dev)
+    H = pd.DataFrame(base.H * meter_units(base, meas)[:, None], base.meas_index)
+    line = list(zip(net.line.from_bus, net.line.to_bus)).index(ends)
+    pair = list(script.branch_end_pairs(net, meas)[line])
+    rng = np.random.default_rng(3)
+    e = rng.standard_normal(len(meas)) * growing_power_std(meas, script.P)
+    e[pair] += errors
+    rows = meas.assign(value=meas.value + e)
+
+    weigh = functools.partial(script.left_out_std, floor=meas.std_dev)
+    removed, _ = lnr_identify(net, rows, script.THR_RN, weigh=weigh)
+    H = H.loc[meas.index].to_numpy()
+    linear = script.identify(H, meas, e.to_numpy()[None, :], "left out")[0]
+    assert sorted(removed) == meas.index[linear].tolist()
+
+    flow = (meas.element_type == "line") & (meas.element == line)
+    (between,) = meas.index[flow & (meas.meas_type == "p")]
+    if flow_goes_first:
+        assert removed[0] == between
+    else:
+        assert set(pair) <= set(removed) and between not in removed
