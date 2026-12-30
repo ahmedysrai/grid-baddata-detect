@@ -1818,3 +1818,69 @@ processes with four BLAS threads each. One thread per process takes it to 3.
 
 Not done: removing the flagged meter and carrying on, so what this does to
 identification is open.
+
+## 2026-12-30
+
+Carried on after the first flag with two bad meters
+(experiments/detection_noise_identify.py), the item left over from the 28th:
+remove the largest normalised residual, test again, stop below 3.42.
+`lnr_identify` has a `weigh` argument for this, so the left-out weights can
+be computed again from the meters still in. "Frozen" computes them once with
+all 82 in.
+
+p = 5%, 200 draws of the linear model per case. The pairs are the P or Q
+injections at the two ends of each of the 20 branches (40 pairs, all signs)
+and 100 other pairs drawn at random. Share of draws in which exactly the two
+bad meters are removed, against the error in multiples of the half-rate one:
+
+```
+                       true   reading   frozen   left out
+ends, same sign    2   0.93   0.91      0.93     0.93
+                   4   0.95   0.94      0.94     0.95
+                   8   0.95   0.94      0.94     0.95
+ends, opposite     2   0.46   0.50      0.47     0.47
+                   4   0.41   0.60      0.49     0.49
+                   8   0.35   0.72      0.50     0.51
+other pairs        2   0.96   0.95      0.96     0.96
+                   4   0.96   0.95      0.96     0.96
+                   8   0.96   0.95      0.95     0.96
+```
+
+The sign is that of the error in MW or Mvar as load, not up or down. An error
+of +d at one end and -d at the other is what a wrong flow on the branch would
+do to the two injections, so the flow meter between them takes the blame. The
+average hides a split: at 4 times the size, 37 of the 80 opposite cases are
+below one half with the left-out weights, and most of the rest are fine.
+
+Computing the weights again after each removal hardly helps: frozen and left
+out are within 0.02 of each other in all three outcomes. The true weights are
+the worst on opposite signs, more so as the error grows, and the weights from
+the reading are the best there, which surprised me. Probably a large error inflates its own std dev
+(77 MW on a 5% meter adds 3.9 MW), so that meter pulls the estimate less and
+the flow meter's residual stays smaller. I have not tested that separately.
+
+It is not a rule for each pair. 5000 draws at 4 times the size, share with a
+bad meter left in, and the same in the estimator (100 draws, seed 0):
+
+```
+                              linear   estimator (95% interval)
+P bus 4 up, 5 down  true      0.84     0.79 (0.70-0.86)
+                    reading   0.96     0.95 (0.89-0.98)
+                    frozen    0.88     0.88 (0.80-0.93)
+                    left out  0.91     0.88 (0.80-0.93)
+Q bus 1, 2 up       true      0.57     0.57 (0.47-0.66)
+                    reading   0.87     0.85 (0.77-0.91)
+                    frozen    0.65     0.69 (0.59-0.77)
+                    left out  0.76     0.72 (0.63-0.80)
+```
+
+On both the good line meter is removed in every draw, so none of the four
+gets the pair right. With both errors up on buses 4 and 5 all four do, in
+0.94 or more. 0 of 36 intervals miss the prediction.
+
+That count was 6 at first. `wilson_interval` gave a lower limit of 3e-18 for
+0 of 100, above a predicted rate of exactly 0. It returns 0 now. The older
+scripts compare flag rates, which are never 0 here, so their counts stand.
+
+Not done: hti_identify on the opposite-sign pairs. It estimates the suspect
+errors together, so it may do better there.

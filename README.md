@@ -44,8 +44,14 @@ alarm rate when the forecast is off
 `python experiments/detection_noise_pairs.py` tries those weights on every
 pair of bad meters. The flag rate stays within 0.05 of the one with the
 true weights in 99% of cases. The worst pair is the P injections at the
-two ends of line 4-5, where the largest residual lands on the good meter between them
-(figures/detection_noise_pairs.png, about 3 minutes).
+two ends of line 4-5, where the largest residual lands on the good meter
+between them (figures/detection_noise_pairs.png, about 3 minutes).
+`python experiments/detection_noise_identify.py` keeps removing the meter
+with the largest residual until the test passes. That takes out exactly
+the two bad meters in about 95% of draws, except on injections at the two
+ends of a branch with errors of opposite sign, where it is about half and
+the good flow meter between them often goes too
+(figures/detection_noise_identify.png, about 5 minutes).
 
 `python experiments/stealthy_attack.py` shifts the estimated angle of bus
 14 through 10 meters without either test noticing, and compares that with

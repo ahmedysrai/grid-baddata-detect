@@ -161,7 +161,7 @@ placement count also with single branch outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 146 tests, about 2.5 min
+pytest                                        # 151 tests, about 2.5 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/detection_load.py          # about 2.5 min
@@ -169,6 +169,7 @@ python experiments/detection_noise.py         # about 50 s
 python experiments/detection_noise_errors.py  # about 4 min
 python experiments/detection_noise_weights.py # about 5 min
 python experiments/detection_noise_pairs.py   # about 3 min
+python experiments/detection_noise_identify.py # about 5 min
 python experiments/stealthy_attack.py         # about 5 min
 python experiments/pmu_check.py               # about 7 min
 python experiments/pmu_placement.py           # about 10 s
@@ -295,6 +296,23 @@ moves. LNR names one of the two bad meters in 0.04 of draws on that pair,
 with the true weights too. At twice the size nearly every pair is flagged
 under any of these weights. In the estimator (three pairs, 200 draws) 3 of
 36 intervals miss the predicted rate.
+
+Removing the flagged meter and testing again (detection_noise_identify.py)
+finds both errors on most pairs. At 4 times the half-rate size, exactly the
+two bad meters come out in 0.96 of draws on 100 random pairs and in 0.95 on
+injections at the two ends of a branch when the errors have the same sign,
+in MW as load. With opposite signs it is 0.49 with left-out weights: the
+two errors look like one on the branch and its good flow meter often goes
+first. In 0.25 of draws the test then passes with a bad meter still in.
+Computing the left-out weights again after each removal changes these
+averages by at most 0.02 against computing them once. The true weights do
+worse on the opposite signs (0.41) and weights from the reading better
+(0.60), probably because a large error then gives its own meter a small
+weight and spreads less into the neighbours. That does not hold on every
+pair: on buses 4 and 5 the reading weights leave a bad meter in more often
+(0.96 of draws against 0.91), and no weighting finds exactly those two.
+In the estimator (three cases, 100 draws) all 36 intervals cover the
+predicted rate.
 
 Stealthy attack on the bus 14 angle, 50 draws (stealthy_attack.py): it
 touches 10 meters. The exact AC attack is flagged at the clean rate (0.02,
@@ -584,9 +602,9 @@ removed (NOTES 2026-12-17).
   anything outside this setup. That goes for the share that grows with
   the reading too: detection_noise.py sweeps it from 0 to 5%. Weights from
   the value the other meters predict were tried with one and two bad
-  meters, for whether a test fires. What they do to repeated removal
-  (lnr_identify) has not been run. The forecasts tried are off by one
-  factor everywhere.
+  meters, not more, and with two only through LNR. hti_identify has not
+  been run with this noise. The forecasts tried are off by one factor
+  everywhere.
 - One operating point for the attack and identification runs. The gross
   error rates and the placement counts hold from 0.5 to 2 times the base
   load, but that is uniform scaling only, so no change in the shape of the
