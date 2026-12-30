@@ -200,6 +200,27 @@ def branch_end_pairs(net, meas):
     return [tuple(sorted((row[q, a], row[q, b]))) for q in "pq" for a, b in ends]
 
 
+def grouped_cases(net, meas, half, seed):
+    """Every (pair, signs, size) to run and the (group, size) it counts in."""
+    ends = branch_end_pairs(net, meas)
+    rest = sorted(set(itertools.combinations(meas.index, 2)) - set(ends))
+    picked = np.random.default_rng(seed).choice(len(rest), OTHER_PAIRS, False)
+    cases, groups = [], []
+    for pair in ends + [rest[k] for k in picked]:
+        for sign in itertools.product((1, -1), repeat=2):
+            errors = pair_errors(meas, half, pair, sign, 1)
+            if pair not in ends:
+                group = "other pairs"
+            elif errors[pair[0]] * errors[pair[1]] > 0:
+                group = "branch ends, same sign"
+            else:
+                group = "branch ends, opposite sign"
+            for size in SIZES:
+                cases.append((pair, sign, size))
+                groups.append((group, size))
+    return cases, groups
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--draws", type=int, default=200)
@@ -218,24 +239,7 @@ def main():
     H = pd.DataFrame(base.H * meter_units(base, meas)[:, None], base.meas_index)
     H = H.loc[meas.index].to_numpy()
 
-    signs = list(itertools.product((1, -1), repeat=2))
-    ends = branch_end_pairs(net, meas)
-    rest = sorted(set(itertools.combinations(meas.index, 2)) - set(ends))
-    picked = np.random.default_rng(args.seed).choice(len(rest), OTHER_PAIRS, False)
-
-    def group_of(pair, sign):
-        if pair not in ends:
-            return "other pairs"
-        errors = pair_errors(meas, half, pair, sign, 1)
-        same = errors[pair[0]] * errors[pair[1]] > 0
-        return "branch ends, same sign" if same else "branch ends, opposite sign"
-
-    cases, groups = [], []
-    for pair in ends + [rest[k] for k in picked]:
-        for sign in signs:
-            for size in SIZES:
-                cases.append((pair, sign, size))
-                groups.append((group_of(pair, sign), size))
+    cases, groups = grouped_cases(net, meas, half, args.seed)
     checked = [
         (tuple(label_of[name] for name in pair), sign, CHECKED_SIZE)
         for pair, sign in CHECKED

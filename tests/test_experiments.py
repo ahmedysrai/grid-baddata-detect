@@ -13,6 +13,7 @@ from gridbad.measurements import (
     load_measurements,
 )
 from gridbad.residuals import (
+    hti_identify,
     left_out_readings,
     lnr_identify,
     sensitivity_matrix,
@@ -153,3 +154,34 @@ def test_linear_identification_removes_what_the_estimator_does(
         assert removed[0] == between
     else:
         assert set(pair) <= set(removed) and between not in removed
+
+
+@pytest.mark.parametrize(
+    "seed,names_both",
+    [
+        (1, (True, True)),
+        # the fixed level clears bus 5 and keeps two good flow meters
+        (2, (False, True)),
+    ],
+)
+def test_linear_hti_removes_what_the_estimator_does(case14_pf, seed, names_both):
+    # 60 MW up and down on the P injections at buses 4 and 5, joined by a line
+    script = load_script(EXPERIMENTS / "detection_noise_hti.py")
+    ident = load_script(EXPERIMENTS / "detection_noise_identify.py")
+    meas = full_measurement_set(case14_pf)
+    net = copy.deepcopy(case14_pf)
+    res = script.in_meter_units(script.linear_model(net, meas, meas.std_dev), meas)
+    line = list(zip(net.line.from_bus, net.line.to_bus)).index((3, 4))
+    pair = list(ident.branch_end_pairs(net, meas)[line])
+    rng = np.random.default_rng(seed)
+    e = rng.standard_normal(len(meas)) * growing_power_std(meas, script.P)
+    e[pair] += (60.0, -60.0)
+    rows = meas.assign(value=meas.value + e)
+    rows["std_dev"] = script.left_out_std(net, rows, meas.std_dev)
+
+    suspects, *linear = script.hti_linear(res, meas, e.to_numpy()[None, :])
+    assert set(pair) < set(meas.index[suspects[0]])
+    for b, out, both in zip(script.ERROR_SIZES.values(), linear, names_both):
+        removed, _ = hti_identify(net, rows, threshold=script.THR_RN, error_size=b)
+        assert sorted(removed) == meas.index[out[0]].tolist()
+        assert (set(removed) == set(pair)) == both
