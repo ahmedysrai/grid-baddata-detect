@@ -157,7 +157,7 @@ def real_rows_only(res, rn):
     return np.where(res.meas_index < 0, np.nan, rn)
 
 
-def estimated_errors(res, suspects):
+def estimated_errors(res, suspects, S=None):
     """Estimated errors on a suspect set and their std devs with no bad data.
 
     Split the meters into suspects s and the rest t. In the linear model
@@ -174,13 +174,13 @@ def estimated_errors(res, suspects):
     `suspects` are positions in z's order. Returns (e_hat, sd), both in
     the units of z. Raises LinAlgError if S_ss is singular, which happens
     when the suspects hold a critical pair or more meters than the
-    redundancy allows.
+    redundancy allows. `S` is `sensitivity_matrix(res)`, for callers that
+    try many suspect sets on one estimate.
     """
     s = np.asarray(suspects)
-    w = 1.0 / res.std**2
-    G = res.H.T @ (w[:, None] * res.H)
-    Hs = res.H[s]
-    S_ss = np.eye(len(s)) - Hs @ np.linalg.solve(G, Hs.T) * w[s]
+    if S is None:
+        S = sensitivity_matrix(res)
+    S_ss = S[np.ix_(s, s)]
     if np.linalg.cond(S_ss) > 1.0 / CRITICAL_TOL:
         raise np.linalg.LinAlgError("S_ss is singular for this suspect set")
     e_hat = np.linalg.solve(S_ss, res.residual[s])
@@ -206,6 +206,51 @@ def hti_thresholds(sd, std, error_size, miss_prob=0.01, cap=3.0):
     return np.clip(nu, 0.0, cap)
 
 
+def hti_suspects(res, suspect_threshold=2.0, standby_tol=STANDBY_TOL, S=None):
+    """Positions in z of the meters HTI estimates the errors of, in order of
+    r_N: those above `suspect_threshold`, less any that would make S_ss
+    singular (the second meter of a critical pair, for one) or whose pivot is
+    below `standby_tol` (the paper's stand-by meters).
+    """
+    if S is None:
+        S = sensitivity_matrix(res)
+    rn = np.nan_to_num(real_rows_only(res, normalised_residuals(res)), nan=0.0)
+    s = []
+    for i in np.argsort(-rn, kind="stable"):
+        if rn[i] <= suspect_threshold:
+            break
+        try:
+            _, sd = estimated_errors(res, s + [i], S)
+        except np.linalg.LinAlgError:
+            continue
+        if (res.std[i] / sd[-1]) ** 2 < standby_tol:
+            continue
+        s.append(i)
+    return s
+
+
+def hti_clear(res, suspects, threshold=3.0, error_size=None, miss_prob=0.01, S=None):
+    """The suspects left once those that test valid are cleared one at a
+    time, the one furthest under its threshold first. See `hti_identify`.
+    """
+    if S is None:
+        S = sensitivity_matrix(res)
+    s = list(suspects)
+    while s:
+        e_hat, sigma = estimated_errors(res, s, S)
+        if error_size is None:
+            nu = np.full(len(s), threshold)
+        else:
+            std = res.std[s]
+            nu = hti_thresholds(sigma, std, error_size, miss_prob, threshold)
+        margin = np.abs(e_hat) / sigma - nu
+        j = np.argmin(margin)
+        if margin[j] > 0:
+            break
+        del s[j]
+    return s
+
+
 def hti_identify(
     net,
     meas,
@@ -219,10 +264,7 @@ def hti_identify(
     """Hypothesis testing identification of bad data.
 
     After Van Cutsem, Ribbens-Pavella and Mili (IEEE Trans. PAS, 1984).
-    The suspects are the meters with r_N above `suspect_threshold`, taken
-    in order of r_N and skipping any that would make S_ss singular (the
-    second meter of a critical pair, for one) or whose pivot is below
-    `standby_tol` (the paper's stand-by meters). Their errors are estimated
+    The suspects come from `hti_suspects`. Their errors are estimated
     together with `estimated_errors`; the suspect with the smallest
     |e_hat_i| / sd_i is cleared if that ratio is below `threshold`,
     and the rest are estimated again, until every one left is above it.
@@ -246,30 +288,9 @@ def hti_identify(
     """
     load_measurements(net, meas)
     res = estimate(net, zero_injection=zero_injection)
-    rn = np.nan_to_num(real_rows_only(res, normalised_residuals(res)), nan=0.0)
-    s = []
-    for i in np.argsort(-rn, kind="stable"):
-        if rn[i] <= suspect_threshold:
-            break
-        try:
-            _, sd = estimated_errors(res, s + [i])
-        except np.linalg.LinAlgError:
-            continue
-        if (res.std[i] / sd[-1]) ** 2 < standby_tol:
-            continue
-        s.append(i)
-    while s:
-        e_hat, sigma = estimated_errors(res, s)
-        if error_size is None:
-            nu = np.full(len(s), threshold)
-        else:
-            std = res.std[s]
-            nu = hti_thresholds(sigma, std, error_size, miss_prob, threshold)
-        margin = np.abs(e_hat) / sigma - nu
-        j = np.argmin(margin)
-        if margin[j] > 0:
-            break
-        del s[j]
+    S = sensitivity_matrix(res)
+    s = hti_suspects(res, suspect_threshold, standby_tol, S)
+    s = hti_clear(res, s, threshold, error_size, miss_prob, S)
     removed = list(res.meas_index[s])
     if removed:
         load_measurements(net, meas.drop(removed))
