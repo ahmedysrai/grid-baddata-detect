@@ -1884,3 +1884,65 @@ scripts compare flag rates, which are never 0 here, so their counts stand.
 
 Not done: hti_identify on the opposite-sign pairs. It estimates the suspect
 errors together, so it may do better there.
+
+## 2026-12-30, HTI on the same pairs
+
+hti_identify on the pairs from this morning (experiments/detection_noise_hti.py).
+Same p = 5%, left-out weights computed once, suspects from r_N > 2. Clearing at
+3.42 ("HTI"), or with the threshold set per suspect for a 1% chance of missing
+40 sd ("HTI-b"). On 1000 clean draws all three take out a meter in 0.04.
+
+Share of draws in which exactly the two bad meters are removed, and in brackets
+the share with a bad meter left in:
+
+```
+                       LNR           HTI           HTI-b
+ends, same sign    2   0.90 (0.04)   0.74 (0.22)   0.79 (0.16)
+                   4   0.94 (0.01)   0.79 (0.16)   0.91 (0.04)
+                   8   0.95 (0.02)   0.79 (0.18)   0.96 (0.00)
+ends, opposite     2   0.47 (0.44)   0.75 (0.21)   0.77 (0.19)
+                   4   0.49 (0.24)   0.77 (0.19)   0.86 (0.09)
+                   8   0.52 (0.10)   0.76 (0.20)   0.90 (0.06)
+other pairs        2   0.95 (0.01)   0.87 (0.09)   0.89 (0.07)
+                   4   0.95 (0.00)   0.86 (0.09)   0.93 (0.03)
+                   8   0.95 (0.00)   0.85 (0.10)   0.95 (0.00)
+```
+
+So the joint estimate does fix the opposite-sign pairs, but not for free. The
+fixed level is worse than LNR on everything else, and a bigger error does not
+help it. HTI-b catches up with LNR there at 8 times the half-rate error and is
+behind it at 2.
+
+At the fixed level the misses are mostly from clearing. A bad meter was never
+a suspect in 0.04 to 0.06 of draws on the opposite signs and in under 0.005
+elsewhere. For HTI-b at 8 times the size that is all of what is left. One
+draw through the estimator (seed 7, one-off, 60 MW up on bus 4 and down on bus
+5) shows how: with 10 suspects the bus 5 error comes out as 18 MW with a std
+dev of 19, ratio 0.9, so the fixed level clears it first and ends up removing
+lines 4-5 and 2-5. Its 40 sd threshold is 0, so HTI-b keeps it, clears the
+lines instead and removes the two bad meters. The suspects at r_N > 2 include
+many good meters around the pair, and each one makes the estimates looser.
+
+Estimator, 100 draws, 4 times the half-rate error, exactly the two removed:
+
+```
+                    HTI                HTI-b
+P bus 4 up, 5 down  0.81 (0.72-0.87)   0.83 (0.74-0.89)
+P bus 4 up, 5 up    0.73 (0.64-0.81)   0.92 (0.85-0.96)
+Q bus 1, 2 up       0.84 (0.76-0.90)   0.86 (0.78-0.91)
+```
+
+LNR never gets the first and the last one right. The linear model removes the
+same meters as the estimator in 98 to 100 of the 100 draws on three of the six
+rows, but in 83 to 85 on both rows of the first pair and on HTI with both up.
+The errors there are about 60 MW, so the linear model is a stretch, and a
+suspect close to its threshold changes everything cleared after it. Have not
+looked at which of the two it is.
+
+The first run used the same 50 noise draws for every pair, as this morning's
+script does with 200. That put LNR on the other pairs at 0.99 instead of 0.95:
+averaging over 400 cases does nothing for noise they all share. Every case now
+has its own draws, and the LNR column is within 0.03 of this morning's.
+
+Not done: LNR first and HTI only when the first meter out is a flow between two
+suspects, which might keep the best of both. Three bad meters.

@@ -161,7 +161,7 @@ placement count also with single branch outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 151 tests, about 2.5 min
+pytest                                        # 154 tests, about 2.5 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/detection_load.py          # about 2.5 min
@@ -170,6 +170,7 @@ python experiments/detection_noise_errors.py  # about 4 min
 python experiments/detection_noise_weights.py # about 5 min
 python experiments/detection_noise_pairs.py   # about 3 min
 python experiments/detection_noise_identify.py # about 5 min
+python experiments/detection_noise_hti.py     # about 5 min
 python experiments/stealthy_attack.py         # about 5 min
 python experiments/pmu_check.py               # about 7 min
 python experiments/pmu_placement.py           # about 10 s
@@ -313,6 +314,19 @@ pair: on buses 4 and 5 the reading weights leave a bad meter in more often
 (0.96 of draws against 0.91), and no weighting finds exactly those two.
 In the estimator (three cases, 100 draws) all 36 intervals cover the
 predicted rate.
+
+HTI on the same pairs (detection_noise_hti.py) estimates the suspect errors
+together, so the good flow meter can be cleared instead of removed. At 4
+times the half-rate size, with left-out weights and a threshold per suspect
+($b = 40$), exactly the two bad meters come out in 0.86 of draws on the
+opposite signs, against 0.49 for repeated LNR removal. On the other pairs it
+is 0.93 against 0.95, and at twice the half-rate size it is behind LNR on
+everything but the opposite signs (0.89 against 0.95 on random pairs). At a
+fixed level it is behind LNR on those at every size, because it clears bad
+meters whose error estimate is loose: with ten suspects around buses 4 and 5,
+an error of 60 MW came out as 18 MW with a std dev of 19 in one draw. All
+three remove a meter from clean data in 0.04 of draws. In the estimator (100
+draws, three cases) the $b = 40$ version gets 0.83 to 0.92.
 
 Stealthy attack on the bus 14 angle, 50 draws (stealthy_attack.py): it
 touches 10 meters. The exact AC attack is flagged at the clean rate (0.02,
@@ -602,9 +616,7 @@ removed (NOTES 2026-12-17).
   anything outside this setup. That goes for the share that grows with
   the reading too: detection_noise.py sweeps it from 0 to 5%. Weights from
   the value the other meters predict were tried with one and two bad
-  meters, not more, and with two only through LNR. hti_identify has not
-  been run with this noise. The forecasts tried are off by one factor
-  everywhere.
+  meters, not more. The forecasts tried are off by one factor everywhere.
 - One operating point for the attack and identification runs. The gross
   error rates and the placement counts hold from 0.5 to 2 times the base
   load, but that is uniform scaling only, so no change in the shape of the
@@ -615,7 +627,8 @@ removed (NOTES 2026-12-17).
 - lnr_identify removes one meter at a time, so two errors on a highly
   correlated pair can leave one in (see conforming_pair.py).
   hti_identify, which estimates them jointly, fixes the full-set
-  misses but not the thin-set ones. The stand-by tolerance (0.01) was
+  misses but not the thin-set ones, and with noise that grows with the
+  reading it finds small errors less often than LNR on most pairs. The stand-by tolerance (0.01) was
   picked from these 20-case runs on case14 only; one value does not
   suit both the bus 8 leaf and the closest thin-set pairs.
 - placement.py takes bus numbers as rows of pandapower's internal ppc

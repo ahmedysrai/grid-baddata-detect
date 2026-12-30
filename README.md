@@ -52,6 +52,12 @@ the two bad meters in about 95% of draws, except on injections at the two
 ends of a branch with errors of opposite sign, where it is about half and
 the good flow meter between them often goes too
 (figures/detection_noise_identify.png, about 5 minutes).
+`python experiments/detection_noise_hti.py` runs hypothesis testing
+identification on the same pairs, which estimates all suspect errors at once.
+With a threshold per suspect it finds exactly the two bad meters in 86% of
+draws on those opposite-sign pairs, against 49% for errors of the same size,
+but it misses more of the small errors on the other pairs
+(figures/detection_noise_hti.png, about 5 minutes).
 
 `python experiments/stealthy_attack.py` shifts the estimated angle of bus
 14 through 10 meters without either test noticing, and compares that with
