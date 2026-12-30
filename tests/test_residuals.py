@@ -122,6 +122,24 @@ def test_lnr_removes_two_bad_measurements(case14_pf, targets):
     assert np.nanmax(normalised_residuals(res)) <= 3.0
 
 
+def test_lnr_weighs_the_remaining_rows_before_every_estimate(case14_pf):
+    meas = full_measurement_set(case14_pf)
+    bad = [row(meas, "v", "bus", 13), row(meas, "q", "line", 2)]
+    for i in bad:
+        meas.loc[i, "value"] += 40 * meas.loc[i, "std_dev"]
+    seen = []
+
+    def weigh(net, rows):
+        seen.append(rows.index)
+        return rows.std_dev * 2  # doubles on every call
+
+    removed, res = lnr_identify(copy.deepcopy(CASE14), meas, weigh=weigh)
+    assert sorted(removed) == sorted(bad)
+    assert [len(meas.index.difference(rows)) for rows in seen] == [0, 1, 2]
+    assert meas.index.difference(seen[-1]).tolist() == sorted(bad)
+    np.testing.assert_allclose(res.std[res.meas_index == 0], 8 * meas.std_dev[0])
+
+
 def test_sidak_threshold_single_measurement_is_two_sided_quantile():
     assert sidak_lnr_threshold(1, 0.05) == pytest.approx(1.95996, abs=1e-4)
 

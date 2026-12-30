@@ -111,7 +111,9 @@ def sidak_lnr_threshold(n_meas, alpha=0.05):
     return norm.isf(per_meas / 2)
 
 
-def lnr_identify(net, meas, threshold=3.0, max_removals=10, zero_injection=None):
+def lnr_identify(
+    net, meas, threshold=3.0, max_removals=10, zero_injection=None, weigh=None
+):
     """Repeat estimate, find the largest normalised residual, drop it.
 
     Stops when the largest one is at or below `threshold`. Returns the
@@ -124,10 +126,16 @@ def lnr_identify(net, meas, threshold=3.0, max_removals=10, zero_injection=None)
     puts in z are known exactly and are not meters, so they are left out
     of the search for the largest r_N. Their residuals still count in J
     and in the S_ii of the other rows.
+
+    `weigh(net, rows)` returns std devs for the rows still in, indexed like
+    them. It is called before every estimate and may load and estimate on
+    `net` itself. Without it the std devs in `meas` are used throughout.
     """
     removed = []
     current = meas
     for _ in range(max_removals + 1):
+        if weigh is not None:
+            current = current.assign(std_dev=weigh(net, current))
         load_measurements(net, current)
         res = estimate(net, zero_injection=zero_injection)
         rn = real_rows_only(res, normalised_residuals(res))
