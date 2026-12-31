@@ -161,7 +161,7 @@ placement count also with single branch outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 154 tests, about 2.5 min
+pytest                                        # 155 tests, about 2.5 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/detection_load.py          # about 2.5 min
@@ -327,6 +327,14 @@ meters whose error estimate is loose: with ten suspects around buses 4 and 5,
 an error of 60 MW came out as 18 MW with a std dev of 19 in one draw. All
 three remove a meter from clean data in 0.04 of draws. In the estimator (100
 draws, three cases) the $b = 40$ version gets 0.83 to 0.92.
+
+The HTI rates come from a linear model taken at the state the two errors
+alone pull the estimate to, not at the true state. Two 60 MW errors move the
+estimate far enough that $H$ and the residuals change, and a suspect that
+crosses the $r_N = 2$ line changes everything cleared after it. On buses 4 and
+5 the model at the true state removed the same meters as the estimator in 83
+to 85 of 100 draws in three of four rows, and the shifted one does in 97 or
+98 of 100. It costs two extra estimates per case.
 
 Stealthy attack on the bus 14 angle, 50 draws (stealthy_attack.py): it
 touches 10 meters. The exact AC attack is flagged at the clean rate (0.02,
@@ -628,9 +636,10 @@ removed (NOTES 2026-12-17).
   correlated pair can leave one in (see conforming_pair.py).
   hti_identify, which estimates them jointly, fixes the full-set
   misses but not the thin-set ones, and with noise that grows with the
-  reading it finds small errors less often than LNR on most pairs. The stand-by tolerance (0.01) was
-  picked from these 20-case runs on case14 only; one value does not
-  suit both the bus 8 leaf and the closest thin-set pairs.
+  reading it finds small errors less often than LNR on most pairs. The
+  stand-by tolerance (0.01) was picked from these 20-case runs on case14
+  only; one value does not suit both the bus 8 leaf and the closest
+  thin-set pairs.
 - placement.py takes bus numbers as rows of pandapower's internal ppc
   tables, so it needs net.bus indexed 0..N-1 in ppc order. It raises
   ValueError for any other net rather than guess a mapping.

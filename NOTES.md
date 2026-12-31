@@ -1946,3 +1946,63 @@ has its own draws, and the LNR column is within 0.03 of this morning's.
 
 Not done: LNR first and HTI only when the first meter out is a flow between two
 suspects, which might keep the best of both. Three bad meters.
+
+## 2026-12-31
+
+Looked at why the linear model and the estimator removed different meters in 15
+to 17 of 100 draws on the bus 4 / bus 5 pair yesterday. The linear model was
+linearised at the true state, and the errors are 62 and 59 MW.
+
+Swapped the parts one at a time (one-off, same 100 draws, 4 times the half-rate
+error). Draws in which the linear model removes the same meters as the
+estimator:
+
+```
+                                      4 up, 5 down    4 up, 5 up
+                                      HTI   HTI-b     HTI   HTI-b
+H, residuals from the true state       83    85        85    100
+std devs from the estimator            81    83        85    100
+H from the estimator                   95    97        82     99
+H and residuals at the shifted state   98    98        97    100
+```
+
+So the weights are not it, and with opposite signs it is nearly all H. At the
+true state bus 5 or bus 4 is missing from the suspects in 22 draws, in the
+estimator in 10. With both errors up a new H is not enough, and the part of h
+that is not linear matters too: r_N is off by 1.2 on the worst meter (median
+over draws), 0.17 with both corrected.
+
+Closeness to a threshold is the other half. Adding noise of 0.05 sd to the
+readings changes what the linear model removes at the fixed level in 9 of 100
+draws with opposite signs and 7 with the same, so small differences do get
+through.
+
+"Shifted state" is where the estimate goes with the two errors and no noise.
+detection_noise_hti.py now estimates that once per case and linearises there
+(`shifted_model`). My first version read the units of H off the wrong std devs
+and agreed in only 67 and 59 draws on this pair at the fixed level and 71 and
+80 for HTI-b, which is how I found it.
+
+The table from yesterday, HTI columns again, exactly the two removed and in
+brackets a bad meter left in (LNR has not changed, it is still taken at the
+true state because every removal moves the estimate):
+
+```
+                       LNR           HTI           HTI-b
+ends, same sign    2   0.90 (0.04)   0.74 (0.21)   0.79 (0.16)
+                   4   0.94 (0.01)   0.80 (0.16)   0.91 (0.03)
+                   8   0.95 (0.02)   0.75 (0.19)   0.92 (0.00)
+ends, opposite     2   0.47 (0.44)   0.75 (0.22)   0.77 (0.19)
+                   4   0.49 (0.24)   0.77 (0.19)   0.86 (0.09)
+                   8   0.52 (0.10)   0.72 (0.23)   0.87 (0.06)
+other pairs        2   0.95 (0.01)   0.87 (0.09)   0.89 (0.07)
+                   4   0.95 (0.00)   0.86 (0.10)   0.93 (0.02)
+                   8   0.95 (0.00)   0.84 (0.11)   0.94 (0.00)
+```
+
+At 2 and 4 times nothing moves by more than 0.01. At 8 times HTI loses up to
+0.04, so HTI-b stays a little behind LNR on the same signs there instead of
+catching up.
+
+Not done: 8 times the size in the estimator. The LNR column is only checked at
+4 times.
