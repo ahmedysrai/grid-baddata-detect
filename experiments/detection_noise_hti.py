@@ -17,8 +17,10 @@ bad meters:
 Both HTI versions compute the weights once and remove everything in one step.
 A bad meter they leave in either was never a suspect or was cleared, and the
 two are counted apart. The groups run on the linear model, every case on noise
-of its own; the pairs in CHECKED also go through the estimator, and the
-script counts the draws on which the two agree. Writes
+of its own. For HTI it is linearised at the state the two errors alone pull the
+estimate to, for LNR at the true state, since removing a meter moves the
+estimate again. The pairs in CHECKED also go through the estimator, and the
+script counts the draws on which HTI agrees with it from either state. Writes
 figures/detection_noise_hti.png. About 5 minutes with four processes.
 """
 
@@ -49,7 +51,11 @@ from detection_noise_identify import (
 )
 from detection_noise_pairs import P, pair_errors
 
-from gridbad.measurements import full_measurement_set, growing_power_std
+from gridbad.measurements import (
+    full_measurement_set,
+    growing_power_std,
+    load_measurements,
+)
 from gridbad.rates import format_rate
 from gridbad.residuals import (
     hti_clear,
@@ -57,7 +63,7 @@ from gridbad.residuals import (
     hti_suspects,
     sensitivity_matrix,
 )
-from gridbad.wls import meter_units
+from gridbad.wls import estimate, meter_units
 
 warnings.filterwarnings("ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", category=pd.errors.SettingWithCopyWarning)
@@ -87,12 +93,30 @@ def in_meter_units(res, meas):
     )
 
 
+def shifted_model(net, meas, errors):
+    """The linear model at the state `errors` pull a noise-free estimate to.
+
+    Returns the estimate as `in_meter_units` does, `meas` with the values h
+    has there, and what is left of `errors` in the residuals. The readings are
+    those values plus what is left plus noise, so `hti_linear` takes the three
+    in place of the true state, the true values and the errors.
+    """
+    rows = meas.assign(value=meas.value + errors)
+    rows["std_dev"] = left_out_std(net, rows, meas.std_dev)
+    load_measurements(net, rows)
+    res = estimate(net)
+    left = pd.Series(res.residual * meter_units(res, rows), res.meas_index)
+    left = left[meas.index]
+    return in_meter_units(res, rows), meas.assign(value=rows.value - left), left
+
+
 def hti_linear(res, meas, e):
     """Suspects, then what each HTI version removes, from every draw of the
     linear model: 3 x draws x meters.
 
     `res` is an estimate with H in the units, signs and order of `meas`, which
-    holds the noise-free values. `e` holds the total errors, draws x meters.
+    holds the values h has there. `e` is what the readings differ from those
+    by, draws x meters.
     """
     value, floor = meas.value.to_numpy(), meas.std_dev.to_numpy()
     grows = np.where(meas.meas_type.isin(["p", "q"]), P, 0.0)
@@ -113,8 +137,9 @@ def hti_linear(res, meas, e):
 
 
 def start_worker(net, res, meas, half, checked, seed):
-    global NET, RES, MEAS, HALF, CHECKED_ERRORS, SEED
+    global NET, RES, MEAS, HALF, CHECKED_ERRORS, SHIFTED, SEED
     NET, RES, MEAS, HALF, CHECKED_ERRORS, SEED = net, res, meas, half, checked, seed
+    SHIFTED = [shifted_model(net, meas, errors) for errors in checked]
 
 
 def run_draws(errors, draws, stream):
@@ -123,9 +148,10 @@ def run_draws(errors, draws, stream):
     """
     std = growing_power_std(MEAS, P).to_numpy()
     noise = np.random.default_rng(stream).standard_normal((draws, len(MEAS))) * std
-    e = noise + errors.to_numpy()
-    suspects, *hti = hti_linear(RES, MEAS, e)
-    return np.stack([identify(RES.H, MEAS, e, "left out"), *hti]), suspects
+    lnr = identify(RES.H, MEAS, noise + errors.to_numpy(), "left out")
+    res, there, left = shifted_model(NET, MEAS, errors)
+    suspects, *hti = hti_linear(res, there, noise + left.to_numpy())
+    return np.stack([lnr, *hti]), suspects
 
 
 def scan_one(job):
@@ -149,21 +175,23 @@ def clean_draws(k):
 
 def one_trial(t):
     """The outcomes of one noise draw in the estimator, per case and version,
-    each followed by whether the linear model removes the same meters.
+    each followed by whether the linear model at the true state removes the
+    same meters, and whether the one at the shifted state does.
     """
     draw = np.random.default_rng([SEED, 3, t]).standard_normal(len(MEAS))
     noise = draw * growing_power_std(MEAS, P)
     out = []
-    for errors in CHECKED_ERRORS:
+    for errors, (res, there, left) in zip(CHECKED_ERRORS, SHIFTED):
         e = noise + errors
-        _, *linear = hti_linear(RES, MEAS, e.to_numpy()[None, :])
+        _, *at_true = hti_linear(RES, MEAS, e.to_numpy()[None, :])
+        _, *shifted = hti_linear(res, there, (noise + left).to_numpy()[None, :])
         rows = MEAS.assign(value=MEAS.value + e)
         rows["std_dev"] = left_out_std(NET, rows, MEAS.std_dev)
-        for b, expected in zip(ERROR_SIZES.values(), linear):
+        for b, *expected in zip(ERROR_SIZES.values(), at_true, shifted):
             labels, _ = hti_identify(NET, rows, threshold=THR_RN, error_size=b)
             removed = MEAS.index.isin(labels)[None, :]
-            same = (removed == expected).all()
-            out.append([*outcomes(removed, errors.to_numpy() != 0)[0], same])
+            same = [(removed == linear).all() for linear in expected]
+            out.append([*outcomes(removed, errors.to_numpy() != 0)[0], *same])
     return out
 
 
@@ -215,15 +243,17 @@ def main():
                 print(f"  {name:<6}{cells}   {unlisted}   {k}")
 
     n = args.trials
-    counts = flags.sum(axis=0).reshape(len(checked), len(ERROR_SIZES), 4)
+    counts = flags.sum(axis=0).reshape(len(checked), len(ERROR_SIZES), 5)
     print(f"\nestimator, {n} draws, {CHECKED_SIZE} x half-rate error, then the draws")
-    print("in which the linear model removes the same meters")
+    print(
+        "in which the linear model at the true / shifted state removes the same meters"
+    )
     for (pair, sign), rows in zip(CHECKED, counts):
         ends = (f"{p} {'up' if s > 0 else 'down'}" for p, s in zip(pair, sign))
         print(", ".join(ends))
         for name, k in zip(ERROR_SIZES, rows):
             cells = ", ".join(format_rate(c, n) for c in k[:3])
-            print(f"  {name:<6}{cells}   {k[3]} of {n}")
+            print(f"  {name:<6}{cells}   {k[3]} / {k[4]} of {n}")
 
     shown = list(dict.fromkeys(g for g, _ in groups))
     fig, axes = plt.subplots(2, len(shown), figsize=(6, 4), sharex=True, sharey=True)

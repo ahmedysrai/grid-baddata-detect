@@ -185,3 +185,32 @@ def test_linear_hti_removes_what_the_estimator_does(case14_pf, seed, names_both)
         removed, _ = hti_identify(net, rows, threshold=script.THR_RN, error_size=b)
         assert sorted(removed) == meas.index[out[0]].tolist()
         assert (set(removed) == set(pair)) == both
+
+
+def test_shifted_state_makes_bus_5_a_suspect(case14_pf):
+    # The linear model at the true state leaves bus 5 off the suspect list and
+    # removes good flow meters in its place. The estimator finds both.
+    script = load_script(EXPERIMENTS / "detection_noise_hti.py")
+    meas = full_measurement_set(case14_pf)
+    net = copy.deepcopy(case14_pf)
+    buses = (meas.element_type == "bus") & (meas.meas_type == "p")
+    pair = meas.index[buses][3:5]
+    errors = pd.Series(0.0, index=meas.index)
+    errors[pair] = (62.0, -59.0)
+    rng = np.random.default_rng(15)
+    noise = rng.standard_normal(len(meas)) * growing_power_std(meas, script.P)
+
+    at_true = script.in_meter_units(script.linear_model(net, meas, meas.std_dev), meas)
+    suspects, *_ = script.hti_linear(at_true, meas, (noise + errors).to_numpy()[None])
+    assert pair[1] not in meas.index[suspects[0]]
+
+    res, there, left = script.shifted_model(net, meas, errors)
+    assert np.allclose(there.value + left, meas.value + errors)
+    suspects, *linear = script.hti_linear(res, there, (noise + left).to_numpy()[None])
+    assert pair[1] in meas.index[suspects[0]]
+
+    rows = meas.assign(value=meas.value + noise + errors)
+    rows["std_dev"] = script.left_out_std(net, rows, meas.std_dev)
+    for b, out in zip(script.ERROR_SIZES.values(), linear):
+        removed, _ = hti_identify(net, rows, threshold=script.THR_RN, error_size=b)
+        assert sorted(removed) == meas.index[out[0]].tolist() == list(pair)
