@@ -2006,3 +2006,59 @@ catching up.
 
 Not done: 8 times the size in the estimator. The LNR column is only checked at
 4 times.
+
+## 2027-01-01
+
+LNR first and HTI only when LNR removes a flow between two suspects, the idea
+from 30 December (experiments/detection_noise_switch.py). If LNR takes out a P
+or Q flow meter and the injections of the same kind at both of its ends have
+r_N > 2 in the first estimate, its answer is thrown away and HTI-b starts from
+all 82 meters. Any removed flow counts, whether it went first or later.
+
+Same cases and noise as on the 30th. Added a group where this could do harm:
+the flow meter itself is bad and so is the injection at one end, 80 pairs.
+Exactly the two removed, in brackets a bad meter left in, and the share of
+draws that switched:
+
+```
+                       LNR           HTI-b         switch        switched
+ends, same sign    2   0.90 (0.04)   0.79 (0.16)   0.93 (0.01)   0.04
+                   4   0.94 (0.01)   0.91 (0.03)   0.95 (0.00)   0.02
+                   8   0.95 (0.02)   0.92 (0.00)   0.96 (0.00)   0.02
+ends, opposite     2   0.47 (0.44)   0.77 (0.19)   0.82 (0.14)   0.45
+                   4   0.49 (0.24)   0.86 (0.09)   0.89 (0.07)   0.44
+                   8   0.52 (0.10)   0.87 (0.06)   0.89 (0.04)   0.41
+other pairs        2   0.95 (0.01)   0.89 (0.07)   0.93 (0.03)   0.33
+                   4   0.95 (0.00)   0.93 (0.02)   0.94 (0.01)   0.62
+                   8   0.95 (0.00)   0.94 (0.00)   0.95 (0.00)   0.68
+flow and one end   2   0.66 (0.29)   0.78 (0.18)   0.67 (0.29)   0.36
+                   4   0.69 (0.19)   0.88 (0.07)   0.82 (0.14)   0.62
+                   8   0.69 (0.15)   0.89 (0.05)   0.86 (0.08)   0.73
+```
+
+On the first two groups the switch beats both. On the random pairs it gives up
+0.02 to LNR at the smallest size. A clean draw loses a meter in 0.04 for all
+three. It switches a lot on the random pairs, because a large error on a flow
+makes both of its ends suspects, but HTI-b usually agrees with LNR there.
+
+The new group is where it falls short, and LNR was worse there than I expected.
+Split by sign (one-off, 40 draws, 4 times the half-rate error), LNR gets
+exactly the two in 0.93 or 0.94 of draws for one sign and 0.48 or 0.44 for the
+other. The bad sign is when the two errors agree with each other, for example
+more flow out of a bus and more generation at it. Then the injection at the far
+end looks wrong, and LNR removes that good meter in about half the draws. If it
+never touches the flow, the switch is not made.
+
+Estimator, 100 draws, 4 times the half-rate error, exactly the two removed:
+
+```
+                         LNR                HTI-b              switch             switched
+P bus 4 up, 5 down       0.00 (0.00-0.04)   0.83 (0.74-0.89)   0.83 (0.74-0.89)    91
+P bus 4 up, 5 up         0.90 (0.83-0.94)   0.92 (0.85-0.96)   0.90 (0.83-0.94)     0
+Q bus 1, 2 up            0.00 (0.00-0.04)   0.86 (0.78-0.91)   0.86 (0.78-0.91)   100
+P line 4-5, bus 5 up     0.90 (0.83-0.94)   0.91 (0.84-0.95)   0.91 (0.84-0.95)    97
+```
+
+Not done: switching when LNR removes any one of the three meters (flow and both
+ends) and the other two are suspects. That would catch the far-end case, and
+probably lose a little on the same signs, where HTI-b is behind.

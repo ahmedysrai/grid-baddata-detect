@@ -161,7 +161,7 @@ placement count also with single branch outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 155 tests, about 2.5 min
+pytest                                        # 158 tests, about 2.5 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/detection_load.py          # about 2.5 min
@@ -171,6 +171,7 @@ python experiments/detection_noise_weights.py # about 5 min
 python experiments/detection_noise_pairs.py   # about 3 min
 python experiments/detection_noise_identify.py # about 5 min
 python experiments/detection_noise_hti.py     # about 5 min
+python experiments/detection_noise_switch.py  # about 8 min
 python experiments/stealthy_attack.py         # about 5 min
 python experiments/pmu_check.py               # about 7 min
 python experiments/pmu_placement.py           # about 10 s
@@ -335,6 +336,18 @@ crosses the $r_N = 2$ line changes everything cleared after it. On buses 4 and
 5 the model at the true state removed the same meters as the estimator in 83
 to 85 of 100 draws in three of four rows, and the shifted one does in 97 or
 98 of 100. It costs two extra estimates per case.
+
+The two can be combined (detection_noise_switch.py). LNR runs first, and its
+answer stands unless it removed a flow meter whose two end injections both have
+$r_N > 2$ in the first estimate. Then HTI with $b = 40$ starts again from all
+the meters. At 4 times the half-rate size that finds exactly the two bad meters
+in 0.89 of draws on the opposite signs, 0.95 on the same signs and 0.94 on
+random pairs. On those three groups it is never more than 0.02 behind the
+better of the two methods, at any of the sizes. It is weaker when the flow
+meter is bad together with the injection at one end: 0.82, against 0.88 for HTI
+alone and 0.69 for LNR. If those two errors agree, say more flow out of a bus
+and more generation at it, the good injection at the far end looks wrong. LNR
+often removes that one and leaves the flow in, and then nothing switches.
 
 Stealthy attack on the bus 14 angle, 50 draws (stealthy_attack.py): it
 touches 10 meters. The exact AC attack is flagged at the clean rate (0.02,
@@ -636,10 +649,11 @@ removed (NOTES 2026-12-17).
   correlated pair can leave one in (see conforming_pair.py).
   hti_identify, which estimates them jointly, fixes the full-set
   misses but not the thin-set ones, and with noise that grows with the
-  reading it finds small errors less often than LNR on most pairs. The
-  stand-by tolerance (0.01) was picked from these 20-case runs on case14
-  only; one value does not suit both the bus 8 leaf and the closest
-  thin-set pairs.
+  reading it finds small errors less often than LNR on most pairs. Using
+  it only after LNR removes a flow between two suspects gets most of both,
+  but not when the flow and one end are bad and agree. The stand-by
+  tolerance (0.01) was picked from these 20-case runs on case14 only; one
+  value does not suit both the bus 8 leaf and the closest thin-set pairs.
 - placement.py takes bus numbers as rows of pandapower's internal ppc
   tables, so it needs net.bus indexed 0..N-1 in ppc order. It raises
   ValueError for any other net rather than guess a mapping.
