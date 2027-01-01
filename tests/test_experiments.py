@@ -214,3 +214,46 @@ def test_shifted_state_makes_bus_5_a_suspect(case14_pf):
     for b, out in zip(script.ERROR_SIZES.values(), linear):
         removed, _ = hti_identify(net, rows, threshold=script.THR_RN, error_size=b)
         assert sorted(removed) == meas.index[out[0]].tolist() == list(pair)
+
+
+def test_switch_needs_suspects_at_both_ends_of_a_removed_flow(case14_pf):
+    script = load_script(EXPERIMENTS / "detection_noise_switch.py")
+    meas = full_measurement_set(case14_pf)
+    ends = script.flow_ends(case14_pf, meas)
+    assert len(ends) == 40
+    line = list(zip(case14_pf.line.from_bus, case14_pf.line.to_bus)).index((3, 4))
+    on_line = (meas.element_type == "line") & (meas.element == line)
+    k = np.flatnonzero(on_line & (meas.meas_type == "p"))
+    ((flow, a, b),) = ends[ends[:, 0] == k]
+    assert meas.element.iloc[[a, b]].tolist() == [3, 4]
+    assert set(meas.meas_type.iloc[[flow, a, b]]) == {"p"}
+
+    removed = np.zeros((4, len(meas)), dtype=bool)
+    suspects = np.zeros_like(removed)
+    removed[:3, flow] = True
+    suspects[[0, 0, 1, 3, 3], [a, b, a, a, b]] = True
+    # both ends, one end, no end, both ends with the flow still in
+    assert script.switches(removed, suspects, ends).tolist() == [True] + [False] * 3
+
+
+def test_switch_finds_both_ends_where_lnr_removes_the_flow(case14_pf):
+    # 60 MW up and down on the P injections at buses 4 and 5
+    script = load_script(EXPERIMENTS / "detection_noise_switch.py")
+    meas = full_measurement_set(case14_pf)
+    net = copy.deepcopy(case14_pf)
+    ends = script.flow_ends(net, meas)
+    buses = (meas.element_type == "bus") & (meas.meas_type == "p")
+    pair = meas.index[buses][3:5]
+    rng = np.random.default_rng(1)
+    e = rng.standard_normal(len(meas)) * growing_power_std(meas, script.P)
+    e[meas.index.get_indexer(pair)] += (60.0, -60.0)
+
+    rows = meas.assign(value=meas.value + e)
+    (lnr, _, switch), use_hti = script.identify_rows(net, meas, rows, ends)
+    assert use_hti and meas.index[switch].tolist() == list(pair)
+    assert lnr[ends[:, 0]].any()
+
+    e[meas.index.get_indexer(pair)] = 0.0
+    rows = meas.assign(value=meas.value + e)
+    (lnr, _, switch), use_hti = script.identify_rows(net, meas, rows, ends)
+    assert not use_hti and (switch == lnr).all()
