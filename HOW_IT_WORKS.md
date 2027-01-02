@@ -161,7 +161,7 @@ placement count also with single branch outages.
 
 ```
 pip install -e .[dev]
-pytest                                        # 158 tests, about 2.5 min
+pytest                                        # 159 tests, about 2.5 min
 python experiments/gross_error.py             # about 5 s
 python experiments/detection_rate.py          # about 17 min
 python experiments/detection_load.py          # about 2.5 min
@@ -171,7 +171,7 @@ python experiments/detection_noise_weights.py # about 5 min
 python experiments/detection_noise_pairs.py   # about 3 min
 python experiments/detection_noise_identify.py # about 5 min
 python experiments/detection_noise_hti.py     # about 5 min
-python experiments/detection_noise_switch.py  # about 8 min
+python experiments/detection_noise_switch.py  # about 10 min
 python experiments/stealthy_attack.py         # about 5 min
 python experiments/pmu_check.py               # about 7 min
 python experiments/pmu_placement.py           # about 10 s
@@ -347,7 +347,15 @@ better of the two methods, at any of the sizes. It is weaker when the flow
 meter is bad together with the injection at one end: 0.82, against 0.88 for HTI
 alone and 0.69 for LNR. If those two errors agree, say more flow out of a bus
 and more generation at it, the good injection at the far end looks wrong. LNR
-often removes that one and leaves the flow in, and then nothing switches.
+often removes that one and leaves the flow in, and then nothing switches. With
+P line 9-10 and P bus 10 both up it found exactly the two in 1 of 100 draws in
+the estimator, where HTI alone got 76.
+
+Switching on a removed end injection as well, when the flow and the other end
+are suspects, closes that hole but gives up what LNR is good at. Two bad end
+injections that LNR removes correctly leave the same trace, so the rule goes
+over to HTI in nearly every draw and ends within 0.01 of HTI alone in every
+group. I kept the rule on flows.
 
 Stealthy attack on the bus 14 angle, 50 draws (stealthy_attack.py): it
 touches 10 meters. The exact AC attack is flagged at the clean rate (0.02,

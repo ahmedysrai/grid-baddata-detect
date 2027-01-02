@@ -63,8 +63,10 @@ and that identification only when the test removed a flow meter with
 suspects at both ends. At the same error size it finds exactly the two in
 89% of draws on the opposite-sign pairs and in 94 to 95% on the other two
 groups. With a bad flow meter and a bad injection at one of its ends it gets
-82%, and the second method alone is better there, at 88%
-(figures/detection_noise_switch.png, about 8 minutes).
+82%, and the second method alone is better there, at 88%. Switching when
+the test removed one of those end injections as well gives the same rates
+as the second method alone
+(figures/detection_noise_switch.png, about 10 minutes).
 
 `python experiments/stealthy_attack.py` shifts the estimated angle of bus
 14 through 10 meters without either test noticing, and compares that with

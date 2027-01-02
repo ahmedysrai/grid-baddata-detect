@@ -2062,3 +2062,53 @@ P line 4-5, bus 5 up     0.90 (0.83-0.94)   0.91 (0.84-0.95)   0.91 (0.84-0.95) 
 Not done: switching when LNR removes any one of the three meters (flow and both
 ends) and the other two are suspects. That would catch the far-end case, and
 probably lose a little on the same signs, where HTI-b is behind.
+
+## 2027-01-02
+
+Tried the wider rule from yesterday. detection_noise_switch.py now has two
+rules next to LNR and HTI-b: "flow" is yesterday's, and "any" also switches
+when LNR removed one of the two end injections and the flow and the other
+injection are the suspects. Same cases and noise, so the other three columns
+have not moved. Exactly the two removed, and the share of draws in which "any"
+switched:
+
+```
+                       LNR    HTI-b   flow   any    any switched
+ends, same sign    2   0.90   0.79    0.93   0.79   0.97
+                   4   0.94   0.91    0.95   0.91   1.00
+                   8   0.95   0.92    0.96   0.92   1.00
+ends, opposite     2   0.47   0.77    0.82   0.77   0.93
+                   4   0.49   0.86    0.89   0.86   0.99
+                   8   0.52   0.87    0.89   0.87   0.99
+other pairs        2   0.95   0.89    0.93   0.89   0.66
+                   4   0.95   0.93    0.94   0.93   0.92
+                   8   0.95   0.94    0.95   0.94   0.95
+flow and one end   2   0.66   0.78    0.67   0.77   0.77
+                   4   0.69   0.88    0.82   0.88   0.97
+                   8   0.69   0.89    0.86   0.89   0.99
+```
+
+It does not hold up. "any" is HTI-b with an LNR run in front: the two columns
+agree to 0.01 everywhere, and in the figure the lines lie on top of each
+other. When both end injections are bad and LNR takes them out, which is
+right, the first one out already has the flow and the other end as suspects,
+so the rule throws a good answer away. I had expected a small loss on the same
+signs and got all of it (0.93 to 0.79 at twice the half-rate error).
+
+What it was meant to catch does get caught. A new estimator case, P line 9-10
+and P bus 10 both up, 4 times the half-rate error, 100 draws:
+
+```
+          bad left in        good removed       exactly the two
+LNR       1.00 (0.96-1.00)   1.00 (0.96-1.00)   0.00 (0.00-0.04)
+HTI-b     0.19 (0.13-0.28)   0.24 (0.17-0.33)   0.76 (0.67-0.83)
+flow      0.99 (0.95-1.00)   0.99 (0.95-1.00)   0.01 (0.00-0.05)
+any       0.19 (0.13-0.28)   0.24 (0.17-0.33)   0.76 (0.67-0.83)
+```
+
+On this pair LNR removes the good injection at bus 9. So the flow rule stays
+the better of the two, with this hole in it.
+
+Not done: switching when LNR removed one end and left the other end in. With
+both ends bad and both removed that stays with LNR, so it might tell the two
+situations apart.
