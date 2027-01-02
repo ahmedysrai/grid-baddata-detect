@@ -9,12 +9,14 @@ them. That leaves a trace: the meter LNR removed is a flow, and the injections
 of the same kind at both of its ends have r_N above the HTI suspect level in
 the first estimate. Here LNR runs first and its answer stands unless one of the
 meters it removed is such a flow. Then HTI-b (an error of 40 sd missed 1% of
-the time) starts again from all 82 meters and its answer is used.
+the time) starts again from all 82 meters and its answer is used. That is
+"flow". "any" switches as well when LNR removed one of the two injections and
+the flow and the other injection are the suspects.
 
 The cases and noise of detection_noise_hti.py, plus one group more: a bad flow
 meter and a bad injection at one of its ends, where removing the flow is right
 and switching can do harm. The pairs in CHECKED also go through the estimator.
-Writes figures/detection_noise_switch.png. About 8 minutes with four processes.
+Writes figures/detection_noise_switch.png. About 10 minutes with four processes.
 """
 
 import argparse
@@ -53,9 +55,14 @@ FIG = (
     / "figures"
     / "detection_noise_switch.png"
 )
-METHODS = ("LNR", "HTI-b", "switch")
+METHODS = ("LNR", "HTI-b", "flow", "any")
 FLOW_GROUP = "flow and one end"
-CHECKED = (*CHECKED, (("P line 4-5", "P bus 5"), (1, 1)))
+# on the second, LNR takes out the good injection at the far end, bus 9
+CHECKED = (
+    *CHECKED,
+    (("P line 4-5", "P bus 5"), (1, 1)),
+    (("P line 9-10", "P bus 10"), (1, 1)),
+)
 
 
 def flow_ends(net, meas):
@@ -81,11 +88,15 @@ def flow_ends(net, meas):
 
 
 def switches(removed, suspects, ends):
-    """Draws in which a removed flow meter has suspects at both of its ends.
-    `removed` and `suspects` are draws x meters, `ends` is from `flow_ends`.
+    """Draws in which LNR removed a meter that has the other two of its row in
+    `ends` among the suspects, 2 x draws: counting only removed flows, then
+    any of the three. `removed` and `suspects` are draws x meters.
     """
     flow, a, b = ends.T
-    return (removed[:, flow] & suspects[:, a] & suspects[:, b]).any(axis=1)
+    at_flow = (removed[:, flow] & suspects[:, a] & suspects[:, b]).any(axis=1)
+    at_a = (removed[:, a] & suspects[:, flow] & suspects[:, b]).any(axis=1)
+    at_b = (removed[:, b] & suspects[:, flow] & suspects[:, a]).any(axis=1)
+    return np.stack([at_flow, at_flow | at_a | at_b])
 
 
 def flow_cases(meas, ends):
@@ -109,20 +120,21 @@ def start_worker(ends, *args):
 
 def all_methods(errors, draws, stream):
     """What each of METHODS removes, methods x draws x meters, and the draws
-    in which the switch is made.
+    in which each rule of `switches` goes over to HTI-b.
     """
     (lnr, _, hti_b), suspects = hti.run_draws(errors, draws, stream)
     use_hti = switches(lnr, suspects, ENDS)
-    return np.stack([lnr, hti_b, np.where(use_hti[:, None], hti_b, lnr)]), use_hti
+    switched = np.where(use_hti[:, :, None], hti_b, lnr)
+    return np.stack([lnr, hti_b, *switched]), use_hti
 
 
 def scan_one(job):
-    """The rates of `outcomes` per method, and how often the switch is made."""
+    """The rates of `outcomes` per method, and how often each rule switches."""
     k, case, draws = job
     errors = pair_errors(hti.MEAS, hti.HALF, *case)
     removed, use_hti = all_methods(errors, draws, [hti.SEED, 1, k])
     bad = errors.to_numpy() != 0
-    return [outcomes(out, bad).mean(axis=0) for out in removed], use_hti.mean()
+    return [outcomes(out, bad).mean(axis=0) for out in removed], use_hti.mean(axis=1)
 
 
 def clean_draws(k):
@@ -133,7 +145,7 @@ def clean_draws(k):
 
 def identify_rows(net, meas, rows, ends):
     """What each of METHODS removes from one set of readings in the estimator,
-    methods x meters, and whether the switch is made.
+    methods x meters, and whether each rule of `switches` goes over to HTI-b.
     """
     weigh = functools.partial(left_out_std, floor=meas.std_dev)
     labels, _ = lnr_identify(net, rows, threshold=THR_RN, weigh=weigh)
@@ -146,13 +158,13 @@ def identify_rows(net, meas, rows, ends):
         net, rows, threshold=THR_RN, error_size=hti.ERROR_SIZES["HTI-b"]
     )
     hti_b = meas.index.isin(labels)
-    use_hti = switches(lnr[None], suspects[None], ends)[0]
-    return np.stack([lnr, hti_b, hti_b if use_hti else lnr]), use_hti
+    use_hti = switches(lnr[None], suspects[None], ends)[:, 0]
+    return np.stack([lnr, hti_b, *np.where(use_hti[:, None], hti_b, lnr)]), use_hti
 
 
 def one_trial(t):
     """Per checked case and method, the outcomes of one noise draw in the
-    estimator and whether the switch is made.
+    estimator and whether that method ends on the answer of HTI-b.
     """
     draw = np.random.default_rng([hti.SEED, 3, t]).standard_normal(len(hti.MEAS))
     noisy = hti.MEAS.value + draw * growing_power_std(hti.MEAS, P)
@@ -161,7 +173,7 @@ def one_trial(t):
         rows = hti.MEAS.assign(value=noisy + errors)
         removed, use_hti = identify_rows(hti.NET, hti.MEAS, rows, ENDS)
         flags = outcomes(removed, errors.to_numpy() != 0)
-        out.append(np.column_stack([flags, [use_hti] * len(METHODS)]))
+        out.append(np.column_stack([flags, [False, True, *use_hti]]))
     return out
 
 
@@ -212,7 +224,7 @@ def main():
         mean[group, size] = rates[here].mean(axis=0)
         print(
             f"{group}, {size} x half-rate error, {len(here)} cases, "
-            f"switched in {switched[here].mean():.2f}"
+            f"switched in {' / '.join(f'{x:.2f}' for x in switched[here].mean(axis=0))}"
         )
         low = (rates[here, :, 2] < 0.5).sum(axis=0)
         for name, row, k in zip(METHODS, mean[group, size], low):
@@ -222,13 +234,13 @@ def main():
     print(f"\nestimator, {n} draws, {CHECKED_SIZE} x half-rate error")
     for (pair, sign), rows in zip(CHECKED, flags.sum(axis=0).astype(int)):
         each = (f"{p} {'up' if s > 0 else 'down'}" for p, s in zip(pair, sign))
-        print(", ".join(each) + f", switched in {rows[0, 3]}")
+        print(", ".join(each) + f", switched in {rows[2, 3]} / {rows[3, 3]}")
         for name, k in zip(METHODS, rows):
             print(f"  {name:<7}" + ", ".join(format_rate(c, n) for c in k[:3]))
 
     fig, axes = plt.subplots(1, len(shown), figsize=(6, 3), sharey=True)
     for ax, group in zip(axes, shown):
-        for m, (name, style) in enumerate(zip(METHODS, ("C1-.", "C0--", "k-"))):
+        for m, (name, style) in enumerate(zip(METHODS, ("C1-.", "C0--", "C2:", "k-"))):
             y = [mean[group, size][m, 2] for size in SIZES]
             ax.plot(range(len(SIZES)), y, style, marker="o", ms=3, label=name)
         ax.set_xticks(range(len(SIZES)), SIZES)

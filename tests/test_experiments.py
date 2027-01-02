@@ -216,7 +216,7 @@ def test_shifted_state_makes_bus_5_a_suspect(case14_pf):
         assert sorted(removed) == meas.index[out[0]].tolist() == list(pair)
 
 
-def test_switch_needs_suspects_at_both_ends_of_a_removed_flow(case14_pf):
+def test_switch_needs_the_other_two_meters_as_suspects(case14_pf):
     script = load_script(EXPERIMENTS / "detection_noise_switch.py")
     meas = full_measurement_set(case14_pf)
     ends = script.flow_ends(case14_pf, meas)
@@ -228,12 +228,21 @@ def test_switch_needs_suspects_at_both_ends_of_a_removed_flow(case14_pf):
     assert meas.element.iloc[[a, b]].tolist() == [3, 4]
     assert set(meas.meas_type.iloc[[flow, a, b]]) == {"p"}
 
-    removed = np.zeros((4, len(meas)), dtype=bool)
+    draws = [  # removed, suspects, switch on flows, switch on any
+        ([flow], [a, b], True, True),
+        ([flow], [flow, a], False, False),
+        ([a], [flow, b], False, True),
+        ([b], [flow, a], False, True),
+        ([a], [a, b], False, False),
+        ([], [flow, a, b], False, False),
+    ]
+    removed = np.zeros((len(draws), len(meas)), dtype=bool)
     suspects = np.zeros_like(removed)
-    removed[:3, flow] = True
-    suspects[[0, 0, 1, 3, 3], [a, b, a, a, b]] = True
-    # both ends, one end, no end, both ends with the flow still in
-    assert script.switches(removed, suspects, ends).tolist() == [True] + [False] * 3
+    for k, (out, listed, *_) in enumerate(draws):
+        removed[k, out] = True
+        suspects[k, listed] = True
+    expected = [[d[2] for d in draws], [d[3] for d in draws]]
+    assert script.switches(removed, suspects, ends).tolist() == expected
 
 
 def test_switch_finds_both_ends_where_lnr_removes_the_flow(case14_pf):
@@ -249,11 +258,31 @@ def test_switch_finds_both_ends_where_lnr_removes_the_flow(case14_pf):
     e[meas.index.get_indexer(pair)] += (60.0, -60.0)
 
     rows = meas.assign(value=meas.value + e)
-    (lnr, _, switch), use_hti = script.identify_rows(net, meas, rows, ends)
-    assert use_hti and meas.index[switch].tolist() == list(pair)
+    (lnr, _, flow, either), use_hti = script.identify_rows(net, meas, rows, ends)
+    assert use_hti.all() and meas.index[flow].tolist() == list(pair)
+    assert (either == flow).all()
     assert lnr[ends[:, 0]].any()
 
     e[meas.index.get_indexer(pair)] = 0.0
     rows = meas.assign(value=meas.value + e)
-    (lnr, _, switch), use_hti = script.identify_rows(net, meas, rows, ends)
-    assert not use_hti and (switch == lnr).all()
+    (lnr, _, *switched), use_hti = script.identify_rows(net, meas, rows, ends)
+    assert not use_hti.any() and (switched == lnr).all()
+
+
+def test_switch_on_any_catches_a_good_injection_removed_at_the_far_end(case14_pf):
+    # 19 MW on P line 9-10 and 23 MW on P bus 10, which point at P bus 9
+    script = load_script(EXPERIMENTS / "detection_noise_switch.py")
+    meas = full_measurement_set(case14_pf)
+    net = copy.deepcopy(case14_pf)
+    ends = script.flow_ends(net, meas)
+    at_10 = (meas.element_type == "bus") & (meas.meas_type == "p") & (meas.element == 9)
+    flow, far, near = ends[ends[:, 2] == np.flatnonzero(at_10)][0]
+    rng = np.random.default_rng(1)
+    e = rng.standard_normal(len(meas)) * growing_power_std(meas, script.P)
+    e.iloc[[flow, near]] += (19.0, 23.0)
+
+    rows = meas.assign(value=meas.value + e)
+    (lnr, _, on_flow, on_any), use_hti = script.identify_rows(net, meas, rows, ends)
+    assert lnr[far] and use_hti.tolist() == [False, True]
+    assert (on_flow == lnr).all()
+    assert np.flatnonzero(on_any).tolist() == sorted([flow, near])
